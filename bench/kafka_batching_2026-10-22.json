@@ -6,11 +6,11 @@
     "outbox": "OutboxPublisher sends the whole polled batch (up to 100 rows) before waiting, flushes once, checks every acknowledgement, then marks the rows published with one UPDATE ... WHERE id = ANY(?). Before: send().get() and one UPDATE per row.",
     "consumers": "feature_stream and case_stream take up to 500 messages per consume() call and make one synchronous offset commit after the whole batch is applied. Before: one synchronous commit per message."
   },
-  "method": "Same as bench/explain_ab_2026-10-22.json: a fresh Compose project per run, default 4 scorer workers x 1 thread and PAYGUARD_EXPLAIN=declines in both builds, a 15 s warm-up at 100/s, then 15 s of bench/load_full.js. CPU is each container's cgroup usage_usec over the measured window divided by completed authorizations. The before images were built from the previous version of the code, the batched images from this one; image tags were swapped per run. Order: before, batched, batched, before, before, batched. A shared lock kept other heavy jobs on the machine off during the runs, but other light work may have run.",
+  "method": "Same as bench/explain_ab_2026-10-22.json: a fresh Compose project per run, default 4 scorer workers x 1 thread and PAYGUARD_EXPLAIN=declines in both builds, a 15 s warm-up at 100/s, then 15 s of bench/load_full.js. CPU is each container's cgroup usage_usec over the measured window divided by completed authorizations. The before images were built from a git worktree at 954f2dc, the batched images from the working tree; image tags were swapped per run. Order: before, batched, batched, before, before, batched. A shared lock kept other heavy jobs on the machine off during the runs, but other light work may have run.",
   "runs": [
     {
       "label": "b1",
-      "build": "before",
+      "build": "before (954f2dc)",
       "offered_per_s": 600,
       "completed": 8969,
       "dropped_iterations": 32,
@@ -94,7 +94,7 @@
     },
     {
       "label": "b2",
-      "build": "before",
+      "build": "before (954f2dc)",
       "offered_per_s": 600,
       "completed": 9000,
       "dropped_iterations": 0,
@@ -122,7 +122,7 @@
     },
     {
       "label": "b3",
-      "build": "before",
+      "build": "before (954f2dc)",
       "offered_per_s": 600,
       "completed": 9001,
       "dropped_iterations": 0,

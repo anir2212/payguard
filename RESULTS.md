@@ -1,5 +1,314 @@
 # PayGuard measured results
 
+## Sustained-load functional check of the PostgreSQL case store, 11 December 2026 — FIRST SCORED RUN FAILED
+
+The [protocol](docs/CASE_STORE_LOAD_PROTOCOL.md) was committed **alone** at `8ffc47a` (SHA-256
+`dcb9bba618b1e380601943e9b8ad96bac819f671b2f2d89bc0ddfa60cb43a186`) before the runner existed, and the
+runner with its unit tests at `b790404` before any scored run. The scored run ran from `b790404` and is
+saved at [`bench/case_store_load/first_2026-12-11.json`](bench/case_store_load/first_2026-12-11.json).
+It **failed**, with exit code 1 and `verdict: fail`. This is the first scored run and its result stands;
+it has not been retuned or rerun.
+
+**Why this check existed.** Cases moved to PostgreSQL in the packaged stack on 23 October, and no load
+test had ever exercised the PostgreSQL case store. Every earlier load result on this page used the older
+SQLite case path and keeps its original scope and date.
+
+**This is not a capacity, throughput or latency claim.** The host was shared and busy: thirteen
+unrelated containers ran throughout and another agent worked on the same machine, and the load generator
+ran on the machine under test, which this project's own analysis says invalidates rate conclusions. The
+offered rate was a declared 100/s against a knee previously sampled near 730/s, chosen so the run would
+not be rate-limited by the host. Timings in the evidence are descriptive only. The second-machine ladder
+and the audit-retention decision remain open and are unaffected by this run.
+
+**What failed.** Three of ten criteria:
+
+| Criterion | Result | Measured |
+|---|---|---|
+| C3 case-store events: nothing lost, nothing orphaned | **FAIL** | **17,715** event rows against **18,000** authorizations: **285 missing**, 0 orphaned |
+| C4 cases open exactly for scores at or above the threshold | **FAIL** | **16,450** cases against **16,735** expected: the **same 285** missing, 0 unexpected, 0 duplicates, 0 without an event |
+| C8 case store did not deadlock or leak connections | **FAIL** | `case_deadlocks_delta` **1**; `cases_worker` health **false** after the run; one case backend left open |
+
+**What passed.** C1: all **18,100** scored requests answered 200 with 0 HTTP errors and 0 transport
+failures. C2: **18,000** outbox rows, one per authorization, all published, 0 duplicates, 0 unpublished.
+C5: exactly one `case_opened` audit row per case, 0 duplicates. C6: idempotency held — 18,000 distinct
+keys, 200 identical replays, all 50 changed bodies rejected, and 100 twin races produced no extra
+attempts. C7: the ledger balanced with 0 unbalanced journals. C9: **259** analyst cycles, 269 reviewed
+cases each with exactly one review, and all 10 review races had exactly one winner. C10: the run stayed
+inside its declared budgets — 136,172 rows against a 200,000 budget, 18,650 requests against 20,000, the
+CPU lock held throughout, and free disk never below **9.427 GiB** against the declared 8.5 GiB floor.
+
+**What the failure means, stated no more strongly than the evidence supports.** The loss is specifically
+in the **case-store event write path** under sustained concurrency: the authorization itself and its
+outbox row were correct in every case (C1, C2), and no case exists without an event (C4's
+`without_event` is 0), so the 285 missing cases are a *consequence* of the 285 missing events rather than
+a separate defect. One deadlock was recorded and `cases_worker` was unhealthy when the run ended, which
+is a plausible but **unproven** mechanism: nothing here establishes that the deadlock caused the loss, or
+whether the worker stopped consuming before, during or after it. A separately frozen diagnostic is the
+next step, and the failed result above stays as it is regardless of what that finds.
+
+### Injected deadlock under sustained load, 11 December 2026 — FAILED on C10, but the fix held
+
+Run under the frozen [load-injection protocol](docs/CASE_STORE_LOAD_INJECTION_PROTOCOL.md) (`59ac538`,
+SHA-256 `e219ef88...544be9`), from source `8296d68`. Evidence
+[`bench/case_store_load_injection/first_2026-12-11.json`](bench/case_store_load_injection/first_2026-12-11.json).
+**Verdict: fail.** Two things must be said and neither should bury the other.
+
+**The question this check existed to answer was answered, affirmatively.** A real deadlock was driven into
+the consumer *during the scored window, under the same sustained load that lost 285 events on 11
+December*, and the consumer absorbed it:
+
+- **L1** — the consumer was genuinely the victim: its own captured log records **SQLSTATE 40P01**,
+  `DeadlockDetected`, with PostgreSQL's own cycle (`Process 95652 waits for ShareLock on transaction
+  60449; blocked by process 95454` … `while inserting index tuple in relation "cases"`). One injection
+  attempt, consumer-victim on the first try, zero injector-victim attempts.
+- **L2** — the retry fired and attempt 2 succeeded.
+- **L3** — the consumer survived: **pid 45796 before and after**.
+- **C3** — **18,000 case-store event rows against 18,000 authorizations, 0 missing, 0 orphaned**, where
+  the original run lost 285. C4 likewise clean at 9,794 of 9,794 cases.
+
+**Why it still failed: C10**, and the cause is narrower than it first looks. The check reported
+**266,943 rows against its declared 200,000 budget**. That figure is **not what this run wrote**:
+`rows_written` is computed as `sum(ledger_totals) + sum(case_totals)`, which counts **whole tables**, so
+it accumulates across every check that has used the database. The disposable `p09load` stack has now been
+**reused rather than rebuilt across four scored checks**, and the original protocol's set-up — which this
+one incorporates by reference — says its containers and volumes "were created for this check and are
+removed with it afterwards".
+
+So the real deviation is the **reused stack**, and the budget breach is its arithmetic consequence. The
+failure is still real: a declared condition was not met, and the first scored verdict stands as a fail.
+But it is a failure of set-up hygiene and of a cumulative metric, not of the system under test writing
+too much. Disk was never at risk either, with a 10.788 GiB minimum against an 8.5 GiB floor, and the
+request budget held at 18,650 of 20,000.
+
+**Crucially, this does not touch the scientific content of the run.** C3 counts
+`events WHERE auth_id LIKE <this run's nonce>`, so its 18,000 of 18,000 is scoped to this run alone and
+is unaffected by anything earlier checks left behind — which is why it reads exactly 18,000 after four
+runs rather than some accumulated total. L1–L3 are likewise observations of this run's own consumer. The
+demonstration stands; the housekeeping does not.
+
+**One of the two fixes this pointed to is now made.** `rows_written` is measured as a **delta** —
+whole-table totals captured before the run subtracted from those after — rather than as whole-table
+counts. That is what the protocol's budget always described, since it enumerates rows the run *creates*
+("~3,000 cards, ~3,000 controls … ~18,400 outbox"), so counting whole tables was a defect rather than a
+design choice: it charged a run for every row earlier checks had left behind. A delta also works for
+tables that carry no `auth_id` to scope by, which run-scoping in the C3 style could not. **This does not
+revise the fail above**, which stands as the first scored verdict under its protocol, and it changes no
+criterion — it makes the runner measure what the frozen protocol already specified.
+
+The second fix is still open: either rebuild the disposable stack per check, as the incorporated set-up
+says, or amend a future protocol to state plainly that the stack is shared across checks. That is a
+set-up decision, not a code one. **C8 failed as well
+and is excluded from the decision**, exactly as the protocol declared in advance, because this check
+deliberately causes a deadlock.
+
+So: **the repair is demonstrated under load; the harness that demonstrated it broke its own budget.**
+
+### A poison message takes down a consumer permanently — three findings in one chain
+
+Diagnosing this run surfaced something larger than the run itself.
+
+**1. Our own injection checker publishes a payload that other consumers cannot parse.** The message
+`case_deadlock_check.py` puts on the shared `payguard.authorization` topic carries `authId`, `cardId`,
+`merchantId`, `amountMinor`, `deviceId` and `merchantRisk` — but **no `mcc`**, which `ScoreRequest`
+requires. It satisfies `CaseStore.observe` and nothing else.
+
+**2. `feature_stream` was found already dead because of it**, crashed on that message from the *earlier*
+isolated injection check, and it cannot recover: offsets are committed only after a whole batch, so the
+poison message's offset is never committed and a restart re-reads and re-crashes on it. It has the
+**exact unguarded shape `case_stream` had before the deadlock fix** — `try: while True: … finally:
+consumer.close()`, with no handling around the body. It was left dead rather than restarted, since
+restarting would immediately re-crash on the same offset.
+
+**3. `case_stream` has the same vulnerability, and our fix does not cover it.** Verified directly:
+`json.loads` on a malformed message raises `JSONDecodeError`, and `is_retryable()` returns **False** for
+it, so `store_batch` re-raises, the exception leaves `main()`, and the consumer dies. The retry fix only
+ever addressed *retryable* conflicts; a poison message is not one.
+
+**And our supervision change makes this louder rather than safer.** `restart: unless-stopped` turns a
+silent permanent death into an **infinite crash loop on the same uncommitted offset**. That is more
+visible, which is worth something, but it is not recovery, and it is a direct consequence of the earlier
+fix that should be stated plainly rather than discovered later.
+
+**None of this is fixed here.** Deciding what a consumer should do with a message it can never process —
+skip and commit, route to a dead-letter topic, or halt loudly — is a real design decision with data-loss
+consequences either way, and it is recorded as a finding rather than taken unilaterally. The checker's
+missing `mcc` is unambiguously our own defect and is the one piece that should simply be corrected.
+
+### Post-fix re-verification, 11 December 2026 — FAILED on C8, and NOT evidence the fix works
+
+Run under the separately frozen [re-verification protocol](docs/CASE_STORE_LOAD_REVERIFY_PROTOCOL.md)
+(`4d88de9`, SHA-256 `3d4ff07b...4bd723`), from source `7f902fb`, which contains both the retry fix and
+the supervision change. Evidence
+[`bench/case_store_load/postfix_2026-12-11.json`](bench/case_store_load/postfix_2026-12-11.json).
+**Verdict: fail.** The 11 December failed run keeps its own result; this does not revise it.
+
+**What improved.** The event loss did **not** recur. C3 passed with **18,000 case-store event rows
+against 18,000 authorizations — 0 missing, 0 orphaned** (it was 17,715 and 285 missing). C4 passed with
+16,629 cases against 16,629 expected, 0 missing, 0 unexpected, 0 duplicates. C1, C2, C5, C6, C7, C9 and
+C10 all passed, and every service was healthy at the end.
+
+**Why it still failed.** C8 requires that the case store neither deadlock nor leak connections.
+`case_deadlocks_delta` was **1** and one case backend remained open, so C8 does not hold and the run is
+reported as failed.
+
+**The part that matters more than the verdict: this run does not show the fix working.** The case
+consumer's own log is **empty — zero bytes**. The retry logging committed at `7f902fb` before the run
+never printed, so **no retryable conflict ever reached the consumer**. The deadlock that C8 counted was
+recorded database-wide by `pg_stat_database`, and with the consumer silent the likeliest source is the
+concurrent analyst phase writing drafts, reviews and audit rows to the same case store — not the path
+that was repaired.
+
+So the clean C3 cannot be attributed to the retry fix. It is equally consistent with no deadlock having
+hit the consumer this time, which is exactly what the protocol's **inconclusive** rule was written to
+stop us concluding from. The honest reading is: the defect did not recur under this workload, and the
+repaired path **remains unexercised under load**.
+
+**Next step, already named in the protocol:** a check that **injects** a retryable conflict into the
+consumer rather than waiting for one. Only that can show the retry absorbs a deadlock without loss. A
+second useful follow-up is to attribute the deadlock properly — `pg_stat_database.deadlocks` is
+database-wide and cannot say which client lost the race.
+
+**A gap in the evidence itself:** the runner recorded `ran_from_commit` as `unknown`. The run was started
+from `7f902fb` with a clean tree, confirmed at the time, but the evidence file does not capture it and
+the runner should be taught to.
+
+**Scope, unchanged.** No capacity, throughput or latency claim: the host was shared and the load
+generator ran on the machine under test. Synthetic data only; no sign-in path ran, so no identity claim;
+the seven-year retention figure is still a placeholder.
+
+### Supervision added, 11 December 2026: the gap the fix deliberately left open
+
+The deadlock fix above stops a *retryable* conflict from killing the consumer, but it explicitly did not
+add supervision: a non-retryable fault, or a conflict outliving the attempt budget, still ended the
+process permanently. Inspection showed why that mattered so much — **the Compose file declared no restart
+policy on any of its services at all**, so every long-running service died for good on any unhandled
+fault. That is exactly what the failed load run saw: `cases_worker` unhealthy at the end, with nothing to
+bring it back, and 285 authorization events left unconsumed behind it.
+
+`restart: unless-stopped` is now set on the **14 long-running services**: `api`, `cases-api`,
+`cases-worker`, `dex`, `features`, `gateway`, `grafana`, `kafka`, `oauth2-proxy`, `outbox`, `postgres`,
+`prometheus`, `redis` and `score`. Four services are deliberately left without it: `kafka-init` and
+`cases-db-init` are one-shot jobs that other services wait on through
+`condition: service_completed_successfully`, and restarting them would break that dependency; `simulator`
+is a demo run under its own profile that is meant to exit; and `console` serves static files with no
+long-running command. `docker compose --profile stream --profile packaged config` renders cleanly and the
+rendered output was checked service by service.
+
+**What this does and does not buy.** Combined with the SQLSTATE-based retry, the consumer now survives a
+deadlock without restarting, and survives anything else by being restarted. It does **not** make delivery
+exactly-once, add alerting, or bound how long a crash-loop may continue; a service that fails on every
+start will restart forever without anyone being told. **This has not been re-scored**: the failed load run
+of 11 December stands as the first scored result, and any rerun needs its own separately frozen protocol.
+No claim is made that the 285-event shortfall would not recur, only that the process would now come back.
+
+### Diagnosis, 11 December 2026: a retryable deadlock killed the consumer
+
+The cause was established by reading the code, not by another load run.
+
+`case_stream.main` stored each message with **no exception handling at all** — only
+`finally: consumer.close()` — while `CaseStore._tx` re-raises on `except BaseException` after rolling
+back. A PostgreSQL deadlock (SQLSTATE **40P01**) is a normal, expected conflict under concurrency and is
+resolved by retrying the transaction. Instead it propagated out of `main` and **ended the process**, and
+nothing supervises or restarts that worker: a search for a restart policy, supervisor or process manager
+for it finds none. Every authorization event after that point went unconsumed.
+
+That single root cause explains all three failed criteria: C8's recorded deadlock and unhealthy worker
+are the death itself, C3's 285 unwritten events are everything that arrived afterwards, and C4's 285
+missing cases follow from C3 — which is why C4 reported 0 unexpected cases, 0 duplicates and 0 cases
+lacking an event. A partial-write or corruption fault would not look like that.
+
+**Correction to the wording above, which matters for how serious this is.** The 285 events were **not
+lost from Kafka**. Their offsets were never committed, because the fix's own invariant held: a batch is
+committed only after every message in it is stored. They remained pending in the topic and would have
+been replayed by a restarted consumer. So this was an availability and completeness failure of the case
+store, not destruction of data. The run's measurement of "285 missing" describes the case-store state
+correctly; the mechanism is an unsupervised crash, not data loss. The module's `at-least-once` docstring
+was therefore only true given a restart that nothing provided.
+
+**The fix** (`fraud/src/payguard_fraud/case_stream.py`): `store_batch` retries a whole batch on a
+retryable conflict with bounded, increasing backoff, and commits only after the entire batch is stored.
+Retryability is decided by **SQLSTATE** (40001 serialization failure, 40P01 deadlock detected) rather
+than message text, with SQLite's `database is locked` matched by message since it carries no SQLSTATE. A
+non-retryable error — an undefined column, say — is raised immediately and never retried, so real bugs
+still fail loudly. Replaying a batch re-stores messages that already succeeded, which is safe **only**
+because `CaseStore.observe` is idempotent per authorization id; that dependency is now stated in the
+code rather than left implicit. The attempt budget and backoff are environment-tunable
+(`PAYGUARD_CASE_STREAM_ATTEMPTS`, `PAYGUARD_CASE_STREAM_BACKOFF`).
+
+Six regression tests in `fraud/tests/test_case_stream_deadlock_retry.py` pin this: a deadlock and a
+serialization failure are retryable while an undefined column is not; one mid-batch deadlock is retried
+and every event is still stored; a persistent deadlock exhausts a bounded backoff and never commits; a
+non-retryable error is raised with no retry; the whole batch is still stored before the single commit;
+and an idle consumer commits nothing. The repo suite goes from 74 to **80 passed, 3 skipped**, and the
+four pre-existing commit-semantics tests still pass for both consumers.
+
+**What this fix does not do.** It does not add supervision. A non-retryable fault, or a conflict that
+outlives the attempt budget, still stops the worker and still needs a restart policy — that remains
+open, and it is the deeper lesson of this run. It has also **not been re-scored**: the failed run above
+stands as the first scored result, and any rerun needs its own separately frozen protocol. The
+`feature_stream` consumer shares the original unguarded pattern; it was healthy in this run and was
+deliberately left unchanged rather than altered without evidence.
+
+**Scope.** Synthetic cards, companies and authorizations only; no real fraud labels and no real network.
+PostgreSQL, Redis and Kafka were the real Compose services while the API, outbox publisher, scorer and
+both consumers ran as host processes. No sign-in path ran: Dex, oauth2-proxy, the nginx gateway and the
+console were down and the case API ran in local single-identity mode, so this makes no identity claim and
+the 23 October identity results keep their own scope. The seven-year audit retention figure remains a
+placeholder, not an agreed policy.
+
+### Injected-deadlock check of the case consumer, 11 December 2026 — PASS, I1 through I5 all hold
+
+The post-fix re-verification above lost no events but proved nothing: the consumer's own log was empty,
+so no retryable conflict ever reached it, and the one deadlock `pg_stat_database` counted that run is
+database-wide and most plausibly came from the concurrent analyst phase rather than the repaired path.
+This check stops waiting for a deadlock and **causes** one, in the consumer specifically. The protocol
+([`docs/CASE_STORE_DEADLOCK_INJECTION_PROTOCOL.md`](docs/CASE_STORE_DEADLOCK_INJECTION_PROTOCOL.md), SHA-256
+`ddb6d92da85073a3120b20c49999db0b80e20254ef888645d7027588ff525ba4`) was committed alone at `8c646ce`
+before the checker existed. The checker and its unit tests
+([`fraud/src/payguard_fraud/case_deadlock_check.py`](fraud/src/payguard_fraud/case_deadlock_check.py),
+[`fraud/tests/test_case_deadlock_check.py`](fraud/tests/test_case_deadlock_check.py)) were committed at
+`961d577` before any scored run. The scored run ran from `961d577` with a clean tree apart from the
+pre-existing untracked `.DS_Store`, which the runner now records directly via `git rev-parse HEAD`
+instead of defaulting to `unknown` as the post-fix re-verification's evidence did. Evidence:
+[`bench/case_store_deadlock/first_2026-12-11.json`](bench/case_store_deadlock/first_2026-12-11.json).
+**Verdict: pass**, on the first and only scored attempt — not repeated to look for a different result.
+
+**The injection.** A separate injector session opened its own transaction and inserted a placeholder
+`cases` row for a fresh synthetic authorization's `case_id` *before* that authorization's Kafka message
+existed, taking the lock the consumer's own `CaseStore.observe` transaction would need second. The
+message was then produced directly onto `payguard.authorization`; once `pg_stat_activity` confirmed the
+running case consumer (pid 45796, the same host process the earlier load runs used) was genuinely
+blocked waiting on a lock, the injector requested the consumer's own held row too, completing the cycle.
+PostgreSQL's deadlock detector chose a victim within about a second, on the **first** attempt, with no
+need to retry the induction.
+
+| Criterion | Result | Evidence |
+|---|---|---|
+| I1 — consumer genuinely the victim | **PASS** | Captured stderr: `case_stream: retrying batch after attempt 1/5 hit a retryable conflict (DeadlockDetected: deadlock detected ... CONTEXT: while inserting index tuple (129,43) in relation "cases")`. `DeadlockDetected` is psycopg's own fixed mapping for SQLSTATE **40P01**, confirmed directly against the driver's error table rather than inferred from text. |
+| I2 — retry fired and a later attempt succeeded | **PASS** | Same captured stderr, next line: `case_stream: batch succeeded on attempt 2/5 after a retryable conflict (messages=1)` — attempt 2 after attempt 1. |
+| I3 — nothing lost | **PASS** | The one authorization sent has exactly one `events` row and one `cases` row, independently queried, with the genuine payload (not the injector's rolled-back placeholder): 0 missing, 0 orphaned, 0 duplicated. |
+| I4 — consumer survived | **PASS** | Same pid (45796) before and after, alive at both points, confirmed independently with `ps`; it was neither killed nor restarted. |
+| I5 — cleanup | **PASS** | The injector was not the victim this time, so its own placeholder insert succeeded and was then rolled back deliberately rather than committed, so the consumer's retry wrote the genuine row, not a placeholder; `pg_stat_activity` showed exactly one backend on `payguard_cases` afterward, no stray injector session; free disk 12.075 → 12.072 GiB, nowhere near the 8.5 GiB floor. |
+
+**Victim selection is PostgreSQL's.** Zero of the (one) induction attempts had the injector as the
+victim; the first attempt made the consumer the victim directly. This is not evidence of anything about
+how often either side wins — with one attempt, no distribution claim is possible — only that this run
+did not need to retry the induction to exercise the fault.
+
+**What this closes, and what it does not.** The repaired retry path in `case_stream.store_batch` is now
+genuinely exercised: a real PostgreSQL deadlock reached the consumer, it retried, and it kept the event
+without dying or being restarted. This directly answers the question the post-fix re-verification left
+open. It does **not** re-run the sustained-load protocol that lost 285 events on 11 December — that
+failure stands and has not been rescored — and it says nothing about many concurrent conflicts, a
+conflict that outlives the five-attempt budget, a non-retryable fault, or bounding a crash loop, none of
+which this check touches. One laptop, one disposable database, synthetic authorizations.
+
+**Scope.** Not a load or capacity check: the workload was one deliberately induced deadlock, nothing
+more. PostgreSQL, Redis and Kafka were the disposable `p09load` Compose project, already running and
+reused rather than rebuilt; the case consumer was the same long-running host process the load checks
+used. No sign-in path ran and no identity claim is made. The seven-year audit retention figure remains a
+placeholder, not an agreed policy.
+
 ## Packaged sign-in and PostgreSQL case store, 23 October 2026
 
 The packaged stack now puts an nginx gateway, oauth2-proxy and a local Dex identity provider in front of the console and case API. The case API runs in proxy mode, and `cases-api` and `cases-worker` share their own PostgreSQL database. Everything ran in a disposable Compose project (`p09idcheck`) on an Apple M3 Pro (11 cores) with Docker Desktop 29.5.3, and was removed with its volumes afterwards. All data was synthetic. Record: [`bench/packaged_identity_2026-10-23.json`](bench/packaged_identity_2026-10-23.json), with image versions and IDs.
@@ -100,7 +409,7 @@ Limits: two passes per rate, k6 on the same machine, and a synthetic workload.
 
 Kafka was the third-largest CPU user per authorization (about 1.4 ms). The outbox publisher waited for each record's acknowledgement and ran one UPDATE per row, and both Python consumers made a synchronous offset commit after every message. That is three broker round trips per authorization before any fetches. Now the publisher sends a whole polled batch (up to 100 rows), flushes once, checks every acknowledgement and marks the rows with one `UPDATE … WHERE id = ANY(?)`. The consumers take up to 500 messages per `consume()` call and commit once after the whole batch is applied. Record: [`bench/kafka_batching_2026-10-22.json`](bench/kafka_batching_2026-10-22.json).
 
-Same method as the section below, at 600/s with `PAYGUARD_EXPLAIN=declines` in both builds. The old images were built from the previous version of the code, and builds alternated (old, batched, batched, old, old, batched). Medians of three runs, with ranges:
+Same method as the section below, at 600/s with `PAYGUARD_EXPLAIN=declines` in both builds. The old images were built from commit `954f2dc`, and builds alternated (old, batched, batched, old, old, batched). Medians of three runs, with ranges:
 
 | CPU per authorization | Before | Batched |
 |---|---:|---:|

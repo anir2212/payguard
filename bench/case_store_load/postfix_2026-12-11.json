@@ -1,0 +1,412 @@
+{
+  "aborted": null,
+  "check": "full authorization path under sustained load with the PostgreSQL case store",
+  "cpu_lock": {
+    "held_for_whole_scored_run": true,
+    "owner_expected": "p09_payguard",
+    "path": "../../../.agent_locks/cpu.lock",
+    "unrelated_containers_still_running": true
+  },
+  "criteria": [
+    {
+      "detail": {
+        "bad_status": 0,
+        "expected": 18100,
+        "http_errors": 0,
+        "ok": 18100,
+        "sent": 18100,
+        "transport_failures": 0
+      },
+      "name": "C1",
+      "ok": true,
+      "title": "every scored request answered 200 APPROVED or DECLINED"
+    },
+    {
+      "detail": {
+        "discarded": 0,
+        "duplicates": 0,
+        "expected": 18000,
+        "outbox_rows": 18000,
+        "unpublished": 0
+      },
+      "name": "C2",
+      "ok": true,
+      "title": "one outbox row per authorization, all published"
+    },
+    {
+      "detail": {
+        "event_rows": 18000,
+        "expected": 18000,
+        "missing_events": 0,
+        "orphan_events": 0
+      },
+      "name": "C3",
+      "ok": true,
+      "title": "case-store events: nothing lost, nothing orphaned"
+    },
+    {
+      "detail": {
+        "case_rows": 16629,
+        "duplicate_auth_ids": 0,
+        "expected": 16629,
+        "missing": 0,
+        "threshold": 0.1,
+        "unexpected": 0,
+        "without_event": 0
+      },
+      "name": "C4",
+      "ok": true,
+      "title": "cases open exactly for scores at or above the threshold"
+    },
+    {
+      "detail": {
+        "case_opened_rows": 16629,
+        "cases": 16629,
+        "duplicates": 0,
+        "without_case": 0
+      },
+      "name": "C5",
+      "ok": true,
+      "title": "exactly one case_opened audit row per case"
+    },
+    {
+      "detail": {
+        "changed_body_rejected": 50,
+        "changed_body_sent": 50,
+        "distinct_keys": 18000,
+        "idempotency_rows": 18000,
+        "replays_identical": 200,
+        "replays_sent": 200,
+        "twin_extra_attempts": 0,
+        "twin_pairs": 100,
+        "twin_pairs_identical": 100,
+        "twin_slots": 100
+      },
+      "name": "C6",
+      "ok": true,
+      "title": "idempotency: rows, replays, changed bodies and twin races"
+    },
+    {
+      "detail": {
+        "approved_first_time": 1371,
+        "attempt_rows": 18000,
+        "authorization_rows": 1371,
+        "first_time_requests": 18000,
+        "journals_with_one_posting": 0,
+        "unbalanced_journals": 0
+      },
+      "name": "C7",
+      "ok": true,
+      "title": "ledger balanced, authorization and attempt rows agree"
+    },
+    {
+      "detail": {
+        "case_backends_after": 1,
+        "case_backends_before": 0,
+        "case_deadlocks_delta": 1,
+        "service_health": {
+          "api": true,
+          "case_api": true,
+          "scorer": true
+        },
+        "services_healthy_after": true
+      },
+      "name": "C8",
+      "ok": false,
+      "title": "case store did not deadlock or leak connections"
+    },
+    {
+      "detail": {
+        "analyst_cycles": 253,
+        "minimum_cycles": 40,
+        "review_races": 10,
+        "review_races_one_winner": 10,
+        "reviewed_cases": 263,
+        "still_open": 0,
+        "with_one_review": 263,
+        "without_audit": 0
+      },
+      "name": "C9",
+      "ok": true,
+      "title": "analyst drafts, reviews and review races under load"
+    },
+    {
+      "detail": {
+        "cards_issued": 3000,
+        "cpu_lock_held_throughout": true,
+        "disk_floor_gib": 8.5,
+        "disk_minimum_gib": 11.478,
+        "disk_tripped": false,
+        "request_budget": 20000,
+        "requests_used": 18650,
+        "row_budget": 200000,
+        "rows_written": 136866
+      },
+      "name": "C10",
+      "ok": true,
+      "title": "row budget, disk floor and CPU lock held"
+    }
+  ],
+  "declared_settings": {
+    "analyst_threads": 2,
+    "cards": 3000,
+    "changed_body_requests": 50,
+    "companies": 10,
+    "disk_floor_gib": 8.5,
+    "drain_seconds": 120,
+    "minimum_analyst_cycles": 40,
+    "minimum_cases_for_validity": 1000,
+    "model_threshold": 0.1,
+    "offered_rate_per_second": 100.0,
+    "replays": 200,
+    "request_budget": 20000,
+    "review_races": 10,
+    "row_budget": 200000,
+    "scored_seconds": 180,
+    "scored_threads": 24,
+    "settle_seconds": 30,
+    "twin_every": 180,
+    "warmup_rate_per_second": 50.0,
+    "warmup_requests": 300
+  },
+  "exit_code": 1,
+  "facts": {
+    "analyst_cycles": 253,
+    "analyst_skipped_cycles": 5,
+    "approved_first_time": 1371,
+    "attempt_rows": 18000,
+    "auth_ids_without_event": 0,
+    "authorization_rows": 1371,
+    "card_setup_errors": [],
+    "cards_declared": 3000,
+    "cards_issued": 3000,
+    "case_backends_after": 1,
+    "case_backends_before": 0,
+    "case_deadlocks_delta": 1,
+    "case_opened_duplicates": 0,
+    "case_opened_rows": 16629,
+    "case_opened_without_case": 0,
+    "case_rows": 16629,
+    "case_table_rows": {
+      "case_audit": 18083,
+      "case_reviews": 263,
+      "cases": 16772,
+      "events": 18300
+    },
+    "cases_not_expected": 0,
+    "cases_without_event": 0,
+    "changed_body_rejected": 50,
+    "changed_body_sent": 50,
+    "cpu_lock_held_throughout": true,
+    "disk_minimum_gib": 11.478,
+    "disk_tripped": false,
+    "distinct_auth_ids": 18000,
+    "distinct_keys": 18000,
+    "duplicate_case_auth_ids": 0,
+    "event_rows": 18000,
+    "events_not_sent": 0,
+    "expected_cases": 16629,
+    "expected_cases_missing": 0,
+    "first_time_requests": 18000,
+    "idempotency_rows": 18000,
+    "journals_with_one_posting": 0,
+    "ledger_deadlocks_delta": 0,
+    "ledger_table_rows": {
+      "accounts": 3010,
+      "auth_attempts": 18300,
+      "authorizations": 1528,
+      "cards": 3000,
+      "companies": 10,
+      "controls": 3000,
+      "idempotency": 27300,
+      "journal_entries": 3000,
+      "outbox": 18300,
+      "postings": 6000
+    },
+    "outbox_discarded": 0,
+    "outbox_duplicate_auth_ids": 0,
+    "outbox_rows": 18000,
+    "outbox_unpublished": 0,
+    "replays_identical": 200,
+    "replays_sent": 200,
+    "requests_refused_by_budget": 0,
+    "requests_used": 18650,
+    "review_race_statuses": [
+      [
+        200,
+        400
+      ],
+      [
+        200,
+        400
+      ],
+      [
+        200,
+        400
+      ],
+      [
+        200,
+        400
+      ],
+      [
+        200,
+        400
+      ],
+      [
+        200,
+        400
+      ],
+      [
+        200,
+        400
+      ],
+      [
+        200,
+        400
+      ],
+      [
+        200,
+        400
+      ],
+      [
+        200,
+        400
+      ]
+    ],
+    "review_races": 10,
+    "review_races_one_winner": 10,
+    "reviewed_cases": 263,
+    "reviewed_cases_still_open": 0,
+    "reviewed_cases_with_one_review": 263,
+    "reviewed_cases_without_audit": 0,
+    "rows_written": 136866,
+    "scored_expected": 18100,
+    "scored_requests": {
+      "bad_status": 0,
+      "http_errors": 0,
+      "ok": 18100,
+      "sent": 18100,
+      "transport_failures": 0
+    },
+    "service_health": {
+      "api": true,
+      "case_api": true,
+      "scorer": true
+    },
+    "services_healthy_after": true,
+    "threshold": 0.1,
+    "twin_extra_attempts": 0,
+    "twin_pairs": 100,
+    "twin_pairs_identical": 100,
+    "twin_slots": 100,
+    "unbalanced_journals": 0
+  },
+  "finished_utc": "2026-12-11T04:57:03.581619+00:00",
+  "host_contention": "",
+  "label": "postfix",
+  "not_a_capacity_claim": "Functional and correctness check only. NOT a capacity, throughput or latency claim: the host was shared and busy (thirteen unrelated containers plus another agent working concurrently), the load generator ran on the machine under test, which is this project's own lesson 41h, and the second-machine ladder is still outstanding and person-dependent. The declared 100/s is about 14% of the 22 October ~730/s knee and about 11% of the re-measured ~850-925/s best completed rate.",
+  "observations": {
+    "auth_ms": {
+      "max": 401.428,
+      "p50": 10.535,
+      "p95": 20.318,
+      "p99": 48.601
+    },
+    "client": "one fresh HTTP connection per request, no keep-alive reuse",
+    "completed_per_second": 100.55,
+    "decisions": {
+      "APPROVED": 1371,
+      "DECLINED": 16729
+    },
+    "model_actions": {
+      "MODEL_APPROVE": 1347,
+      "MODEL_DECLINE": 16729,
+      "RULES_FALLBACK": 24
+    },
+    "note": "Observed on a contended host: thirteen unrelated containers and another agent's work ran alongside, and the load generator shared this laptop with every service. Descriptive only. NOT a capacity, throughput or latency claim, and NOT comparable with the dated 22 October 2026 ladder in RESULTS.md.",
+    "schedule_lateness_ms": {
+      "max": 109.318,
+      "p50": 1.937,
+      "p95": 10.015
+    },
+    "scored_window_seconds": 180.015,
+    "warmup_model_actions": {
+      "MODEL_APPROVE": 142,
+      "MODEL_DECLINE": 143,
+      "RULES_FALLBACK": 15
+    },
+    "warmup_requests": 300
+  },
+  "protocol": "docs/CASE_STORE_LOAD_PROTOCOL.md",
+  "protocol_sha256": "unknown",
+  "ran_from_commit": "unknown",
+  "resources": {
+    "disk_free_gib_at_end": 11.468,
+    "disk_free_gib_at_start": 12.66,
+    "disk_free_gib_minimum": 11.478,
+    "disk_samples_gib": [
+      12.66,
+      12.66,
+      12.658,
+      12.657,
+      12.657,
+      12.64,
+      11.639,
+      11.629,
+      11.629,
+      11.628,
+      11.616,
+      11.6,
+      11.6,
+      11.597,
+      11.596,
+      11.595,
+      11.586,
+      11.586,
+      11.569,
+      11.566,
+      11.565,
+      11.565,
+      11.558,
+      11.558,
+      11.542,
+      11.538,
+      11.538,
+      11.537,
+      11.528,
+      11.511,
+      11.511,
+      11.507,
+      11.507,
+      11.506,
+      11.485,
+      11.484,
+      11.483,
+      11.48,
+      11.48,
+      11.478
+    ],
+    "drained_after_seconds": 26.7
+  },
+  "run_id": "d3af9d2284",
+  "scope_exclusions": [
+    "No sign-in path: Dex, oauth2-proxy, the nginx gateway and the console were not running; the case API ran in local single-identity mode. No identity claim, and the 23 October identity results keep their own scope.",
+    "Not a run of the packaged Compose stack: PostgreSQL, Redis and Kafka were the real Compose services, while the API, outbox publisher, scorer and both consumers ran as host processes from the same source and the same commands.",
+    "Synthetic data only. No real fraud labels, no real card network, no external service and no independent validation.",
+    "The seven-year audit retention floor remains a placeholder, not an agreed policy."
+  ],
+  "started_utc": "2026-12-11T04:52:44.177046+00:00",
+  "synthetic_data": true,
+  "validity": {
+    "detail": {
+      "cards_declared": 3000,
+      "cards_issued": 3000,
+      "case_rows": 16629,
+      "minimum": 1000
+    },
+    "name": "V1",
+    "ok": true,
+    "title": "enough cases opened, and every declared card issued"
+  },
+  "verdict": "fail"
+}
