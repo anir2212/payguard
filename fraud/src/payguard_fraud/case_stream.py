@@ -6,7 +6,7 @@ import json
 import os
 import sys
 import time
-from typing import Callable
+from collections.abc import Callable
 
 from confluent_kafka import Consumer
 
@@ -39,7 +39,8 @@ def is_retryable(exc: BaseException) -> bool:
     return "database is locked" in str(exc).lower()
 
 
-def store_batch(store: CaseStore, messages: list, sleep: Callable[[float], None] = time.sleep) -> int:
+def store_batch(store: CaseStore, messages: list,
+                sleep: Callable[[float], None] = time.sleep) -> int:
     """Store every message in one batch, retrying retryable database conflicts.
 
     Returns the attempt number that succeeded. A retry re-stores messages that
