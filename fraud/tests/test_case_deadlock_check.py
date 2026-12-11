@@ -43,7 +43,13 @@ def test_evidence_path_rejects_bad_labels(tmp_path):
 
 
 def test_sqlstate_mapping_is_pscyopgs_own_fixed_table():
-    """Not an inference from log text: the driver's own error table, read directly."""
+    """Not an inference from log text: the driver's own error table, read directly.
+
+    Reads psycopg's mapping, so it is skipped where the driver is absent. Public CI
+    installs no database driver, and a missing optional dependency is not a defect in
+    this check; every other test here runs without it.
+    """
+    pytest.importorskip("psycopg", reason="needs the psycopg driver to read its SQLSTATE table")
     assert check.sqlstate_of_deadlock_detected() == "40P01"
     assert check.sqlstate_of_serialization_failure() == "40001"
 
