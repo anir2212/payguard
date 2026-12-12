@@ -1,0 +1,476 @@
+{
+  "aborted": null,
+  "check": "sustained load with a deadlock deliberately driven into the case consumer during the scored window",
+  "consumer": {
+    "alive_after": true,
+    "alive_before": true,
+    "log_path": "/private/tmp/claude-501/-Users-manirudh-Desktop-Projects/f30e6ff6-2408-4ab8-b17a-3f631ce9057e/scratchpad/p09_payguard_logs/cases_worker.log",
+    "pid_after": 45796,
+    "pid_before": 45796
+  },
+  "consumer_log_delta": "case_stream: retrying batch after attempt 1/5 hit a retryable conflict (DeadlockDetected: deadlock detected\nDETAIL:  Process 95652 waits for ShareLock on transaction 60449; blocked by process 95454.\nProcess 95454 waits for ShareLock on transaction 60898; blocked by process 95652.\nHINT:  See server log for query details.\nCONTEXT:  while inserting index tuple (166,41) in relation \"cases\")\ncase_stream: batch succeeded on attempt 2/5 after a retryable conflict (messages=232)\n",
+  "cpu_lock": {
+    "held_for_whole_scored_run": true,
+    "owner_expected": "p09_payguard",
+    "path": "../../../.agent_locks/cpu.lock"
+  },
+  "criteria": [
+    {
+      "detail": {
+        "bad_status": 0,
+        "expected": 18100,
+        "http_errors": 0,
+        "ok": 18100,
+        "sent": 18100,
+        "transport_failures": 0
+      },
+      "excluded_from_decision": false,
+      "name": "C1",
+      "ok": true,
+      "title": "every scored request answered 200 APPROVED or DECLINED"
+    },
+    {
+      "detail": {
+        "discarded": 0,
+        "duplicates": 0,
+        "expected": 18000,
+        "outbox_rows": 18000,
+        "unpublished": 0
+      },
+      "excluded_from_decision": false,
+      "name": "C2",
+      "ok": true,
+      "title": "one outbox row per authorization, all published"
+    },
+    {
+      "detail": {
+        "event_rows": 18000,
+        "expected": 18000,
+        "missing_events": 0,
+        "orphan_events": 0
+      },
+      "excluded_from_decision": false,
+      "name": "C3",
+      "ok": true,
+      "title": "case-store events: nothing lost, nothing orphaned"
+    },
+    {
+      "detail": {
+        "case_rows": 9794,
+        "duplicate_auth_ids": 0,
+        "expected": 9794,
+        "missing": 0,
+        "threshold": 0.1,
+        "unexpected": 0,
+        "without_event": 0
+      },
+      "excluded_from_decision": false,
+      "name": "C4",
+      "ok": true,
+      "title": "cases open exactly for scores at or above the threshold"
+    },
+    {
+      "detail": {
+        "case_opened_rows": 9794,
+        "cases": 9794,
+        "duplicates": 0,
+        "without_case": 0
+      },
+      "excluded_from_decision": false,
+      "name": "C5",
+      "ok": true,
+      "title": "exactly one case_opened audit row per case"
+    },
+    {
+      "detail": {
+        "changed_body_rejected": 50,
+        "changed_body_sent": 50,
+        "distinct_keys": 18000,
+        "idempotency_rows": 18000,
+        "replays_identical": 200,
+        "replays_sent": 200,
+        "twin_extra_attempts": 0,
+        "twin_pairs": 100,
+        "twin_pairs_identical": 100,
+        "twin_slots": 100
+      },
+      "excluded_from_decision": false,
+      "name": "C6",
+      "ok": true,
+      "title": "idempotency: rows, replays, changed bodies and twin races"
+    },
+    {
+      "detail": {
+        "approved_first_time": 8206,
+        "attempt_rows": 18000,
+        "authorization_rows": 8206,
+        "first_time_requests": 18000,
+        "journals_with_one_posting": 0,
+        "unbalanced_journals": 0
+      },
+      "excluded_from_decision": false,
+      "name": "C7",
+      "ok": true,
+      "title": "ledger balanced, authorization and attempt rows agree"
+    },
+    {
+      "detail": {
+        "case_backends_after": 1,
+        "case_backends_before": 0,
+        "case_deadlocks_delta": 1,
+        "service_health": {
+          "api": true,
+          "case_api": true,
+          "cases_api": true,
+          "cases_worker": true,
+          "outbox": true,
+          "score": true,
+          "scorer": true
+        },
+        "services_healthy_after": true
+      },
+      "excluded_from_decision": true,
+      "name": "C8",
+      "ok": false,
+      "title": "case store did not deadlock or leak connections"
+    },
+    {
+      "detail": {
+        "analyst_cycles": 254,
+        "minimum_cycles": 40,
+        "review_races": 10,
+        "review_races_one_winner": 10,
+        "reviewed_cases": 264,
+        "still_open": 0,
+        "with_one_review": 264,
+        "without_audit": 0
+      },
+      "excluded_from_decision": false,
+      "name": "C9",
+      "ok": true,
+      "title": "analyst drafts, reviews and review races under load"
+    },
+    {
+      "detail": {
+        "cards_issued": 3000,
+        "cpu_lock_held_throughout": true,
+        "disk_floor_gib": 8.5,
+        "disk_minimum_gib": 10.788,
+        "disk_tripped": false,
+        "request_budget": 20000,
+        "requests_used": 18650,
+        "row_budget": 200000,
+        "rows_written": 266943
+      },
+      "excluded_from_decision": false,
+      "name": "C10",
+      "ok": false,
+      "title": "row budget, disk floor and CPU lock held"
+    }
+  ],
+  "declared_settings": {
+    "cards": 3000,
+    "drain_seconds": 120,
+    "injection_max_attempts": 20,
+    "injection_wallclock_budget_seconds": 180.0,
+    "model_threshold": 0.1,
+    "offered_rate_per_second": 100.0,
+    "scored_seconds": 180,
+    "scored_threads": 24,
+    "settle_seconds": 30,
+    "warmup_requests": 300
+  },
+  "exit_code": 1,
+  "facts": {
+    "analyst_cycles": 254,
+    "analyst_skipped_cycles": 2,
+    "approved_first_time": 8206,
+    "attempt_rows": 18000,
+    "auth_ids_without_event": 0,
+    "authorization_rows": 8206,
+    "card_setup_errors": [],
+    "cards_declared": 3000,
+    "cards_issued": 3000,
+    "case_backends_after": 1,
+    "case_backends_before": 0,
+    "case_deadlocks_delta": 1,
+    "case_opened_duplicates": 0,
+    "case_opened_rows": 9794,
+    "case_opened_without_case": 0,
+    "case_rows": 9794,
+    "case_table_rows": {
+      "case_audit": 29356,
+      "case_reviews": 527,
+      "cases": 26737,
+      "events": 36603
+    },
+    "cases_not_expected": 0,
+    "cases_without_event": 0,
+    "changed_body_rejected": 50,
+    "changed_body_sent": 50,
+    "cpu_lock_held_throughout": true,
+    "disk_minimum_gib": 10.788,
+    "disk_tripped": false,
+    "distinct_auth_ids": 18000,
+    "distinct_keys": 18000,
+    "duplicate_case_auth_ids": 0,
+    "event_rows": 18000,
+    "events_not_sent": 0,
+    "expected_cases": 9794,
+    "expected_cases_missing": 0,
+    "first_time_requests": 18000,
+    "idempotency_rows": 18000,
+    "journals_with_one_posting": 0,
+    "ledger_deadlocks_delta": 0,
+    "ledger_table_rows": {
+      "accounts": 6022,
+      "auth_attempts": 36601,
+      "authorizations": 9866,
+      "cards": 6001,
+      "companies": 21,
+      "controls": 6001,
+      "idempotency": 54604,
+      "journal_entries": 6001,
+      "outbox": 36601,
+      "postings": 12002
+    },
+    "outbox_discarded": 0,
+    "outbox_duplicate_auth_ids": 0,
+    "outbox_rows": 18000,
+    "outbox_unpublished": 0,
+    "replays_identical": 200,
+    "replays_sent": 200,
+    "requests_refused_by_budget": 0,
+    "requests_used": 18650,
+    "review_race_statuses": [
+      [
+        200,
+        400
+      ],
+      [
+        200,
+        400
+      ],
+      [
+        200,
+        400
+      ],
+      [
+        200,
+        400
+      ],
+      [
+        200,
+        400
+      ],
+      [
+        200,
+        400
+      ],
+      [
+        200,
+        400
+      ],
+      [
+        200,
+        400
+      ],
+      [
+        200,
+        400
+      ],
+      [
+        200,
+        400
+      ]
+    ],
+    "review_races": 10,
+    "review_races_one_winner": 10,
+    "reviewed_cases": 264,
+    "reviewed_cases_still_open": 0,
+    "reviewed_cases_with_one_review": 264,
+    "reviewed_cases_without_audit": 0,
+    "rows_written": 266943,
+    "scored_expected": 18100,
+    "scored_requests": {
+      "bad_status": 0,
+      "http_errors": 0,
+      "ok": 18100,
+      "sent": 18100,
+      "transport_failures": 0
+    },
+    "service_health": {
+      "api": true,
+      "case_api": true,
+      "cases_api": true,
+      "cases_worker": true,
+      "outbox": true,
+      "score": true,
+      "scorer": true
+    },
+    "services_healthy_after": true,
+    "threshold": 0.1,
+    "twin_extra_attempts": 0,
+    "twin_pairs": 100,
+    "twin_pairs_identical": 100,
+    "twin_slots": 100,
+    "unbalanced_journals": 0
+  },
+  "finished_utc": "2026-12-11T10:24:04.161728+00:00",
+  "host_contention": "Host shared with opspilot (11 containers), se-testdb-claude, assistant-postgres-1, all left running and untouched. The feature_stream host process was found already dead before this run (crashed earlier on an injected deadlock-check message from the already-scored, already-committed first_2026-12-11 injected-deadlock check, which lacks the 'mcc' field feature_stream's ScoreRequest requires); it was deliberately left dead rather than restarted, because restarting would immediately re-crash on the same uncommitted poison offset, it is unrelated to this check's own fix, and score_api scores authorizations using its own synchronous FeatureStore instance, not feature_stream's, so its absence does not affect C1-C10 or L1-L3.",
+  "i1_achieved": true,
+  "injection_attempt_counts": {
+    "consumer_victim": 1,
+    "error": 0,
+    "injector_victim": 0,
+    "sync_timeout": 0,
+    "total": 1
+  },
+  "injection_attempts": [
+    {
+      "auth_id": "auth_dlk_9b06100531_0",
+      "case_id": "case_auth_dlk_9b06100531_0",
+      "detail": {},
+      "index": 0,
+      "outcome": "consumer_victim"
+    }
+  ],
+  "injection_criteria": [
+    {
+      "detail": {
+        "log_line": "case_stream: retrying batch after attempt 1/5 hit a retryable conflict (DeadlockDetected: deadlock detected\nDETAIL:  Process 95652 waits for ShareLock on transaction 60449; blocked by process 95454.\nProcess 95454 waits for ShareLock on transaction 60898; blocked by process 95652.\nHINT:  See server log for query details.\nCONTEXT:  while inserting index tuple (166,41) in relation \"cases\")\n",
+        "retry_logged": true,
+        "sqlstate": "40P01"
+      },
+      "name": "L1",
+      "ok": true,
+      "title": "the consumer was genuinely the victim during the scored window (SQLSTATE 40P01/40001 in its own captured log)"
+    },
+    {
+      "detail": {
+        "first_attempt": 1,
+        "success_attempt": 2,
+        "success_logged": true
+      },
+      "name": "L2",
+      "ok": true,
+      "title": "the retry fired and a later attempt succeeded"
+    },
+    {
+      "detail": {
+        "alive_after": true,
+        "alive_before": true,
+        "pid_after": 45796,
+        "pid_before": 45796
+      },
+      "name": "L3",
+      "ok": true,
+      "title": "the consumer survived: same pid, alive before and after"
+    }
+  ],
+  "injection_i3_detail": {
+    "counts": {
+      "auth_dlk_9b06100531_0": 1
+    },
+    "duplicated": 0,
+    "duplicated_ids": [],
+    "missing": 0,
+    "missing_ids": [],
+    "orphaned": 0,
+    "sent": 1
+  },
+  "injection_run_nonce": "9b06100531",
+  "label": "first",
+  "limits": [
+    "One laptop, synthetic cards, companies and authorizations, no real fraud labels, no real network, no sign-in path, so no identity claim.",
+    "The seven-year audit retention figure remains a placeholder.",
+    "A pass shows that one induced deadlock was absorbed without loss under this workload on this host; it does not establish behaviour under many simultaneous conflicts, under a conflict outliving the attempt budget, or under a non-retryable fault, and it says nothing about alerting or about bounding a crash loop, neither of which exists."
+  ],
+  "not_a_capacity_claim": "Functional and correctness check only, same as the workload it reuses. NOT a capacity, throughput or latency claim: the host was shared and busy, the load generator ran on the machine under test, and the second-machine ladder is still outstanding.",
+  "observations": {
+    "auth_ms": {
+      "max": 248.451,
+      "p50": 8.91,
+      "p95": 17.337,
+      "p99": 30.289
+    },
+    "client": "one fresh HTTP connection per request, no keep-alive reuse",
+    "completed_per_second": 100.55,
+    "decisions": {
+      "APPROVED": 8206,
+      "DECLINED": 9894
+    },
+    "model_actions": {
+      "MODEL_APPROVE": 8199,
+      "MODEL_DECLINE": 9894,
+      "RULES_FALLBACK": 7
+    },
+    "note": "Observed on a contended host: thirteen unrelated containers and another agent's work ran alongside, and the load generator shared this laptop with every service. Descriptive only. NOT a capacity, throughput or latency claim, and NOT comparable with the dated 22 October 2026 ladder in RESULTS.md.",
+    "schedule_lateness_ms": {
+      "max": 10.479,
+      "p50": 1.243,
+      "p95": 8.29
+    },
+    "scored_window_seconds": 180.001,
+    "warmup_model_actions": {
+      "MODEL_APPROVE": 129,
+      "MODEL_DECLINE": 169,
+      "RULES_FALLBACK": 2
+    },
+    "warmup_requests": 300
+  },
+  "parsed_consumer_log": {
+    "retries": [
+      {
+        "attempt": 1,
+        "exception_class": "DeadlockDetected",
+        "line": "case_stream: retrying batch after attempt 1/5 hit a retryable conflict (DeadlockDetected: deadlock detected\nDETAIL:  Process 95652 waits for ShareLock on transaction 60449; blocked by process 95454.\nProcess 95454 waits for ShareLock on transaction 60898; blocked by process 95652.\nHINT:  See server log for query details.\nCONTEXT:  while inserting index tuple (166,41) in relation \"cases\")\n",
+        "message": "deadlock detected\nDETAIL:  Process 95652 waits for ShareLock on transaction 60449; blocked by process 95454.\nProcess 95454 waits for ShareLock on transaction 60898; blocked by process 95652.\nHINT:  See server log for query details.\nCONTEXT:  while inserting index tuple (166,41) in relation \"cases\"",
+        "of": 5
+      }
+    ],
+    "successes": [
+      {
+        "attempt": 2,
+        "line": "case_stream: batch succeeded on attempt 2/5 after a retryable conflict",
+        "of": 5
+      }
+    ]
+  },
+  "protocol": "docs/CASE_STORE_LOAD_INJECTION_PROTOCOL.md",
+  "protocol_sha256": "e219ef88fee35aa040dd137d199ef1642bb2da913792656b13c80826cf544be9",
+  "ran_from_commit": "8296d687c826e163014bae4097c0fe1336945a20",
+  "referenced_protocols": {
+    "docs/CASE_STORE_DEADLOCK_INJECTION_PROTOCOL.md": "ddb6d92da85073a3120b20c49999db0b80e20254ef888645d7027588ff525ba4",
+    "docs/CASE_STORE_LOAD_PROTOCOL.md": "dcb9bba618b1e380601943e9b8ad96bac819f671b2f2d89bc0ddfa60cb43a186"
+  },
+  "resources": {
+    "disk_free_gib_at_end": 11.747,
+    "disk_free_gib_at_start": 11.364,
+    "disk_free_gib_minimum": 10.788,
+    "drained_after_seconds": 0.1
+  },
+  "run_id": "b0b28e6455",
+  "started_utc": "2026-12-11T10:20:11.610945+00:00",
+  "synthetic_data": true,
+  "tree_dirty_at_run": [
+    "?? .DS_Store"
+  ],
+  "validity": {
+    "detail": {
+      "cards_declared": 3000,
+      "cards_issued": 3000,
+      "case_rows": 9794,
+      "minimum": 1000
+    },
+    "name": "V1",
+    "ok": true,
+    "title": "enough cases opened, and every declared card issued"
+  },
+  "verdict": "fail",
+  "winning_injection_attempt": {
+    "auth_id": "auth_dlk_9b06100531_0",
+    "case_id": "case_auth_dlk_9b06100531_0",
+    "index": 0
+  }
+}

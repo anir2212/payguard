@@ -1,0 +1,140 @@
+{
+  "attempt_counts": {
+    "consumer_victim": 1,
+    "error": 0,
+    "injector_victim": 0,
+    "sync_timeout": 0,
+    "total": 1
+  },
+  "attempts": [
+    {
+      "auth_id": "auth_dlk_cc0ecbae64_0",
+      "case_id": "case_auth_dlk_cc0ecbae64_0",
+      "detail": {},
+      "index": 0,
+      "outcome": "consumer_victim"
+    }
+  ],
+  "check": "injected PostgreSQL deadlock in the case consumer",
+  "consumer": {
+    "alive_after": true,
+    "alive_before": true,
+    "log_path": "/private/tmp/claude-501/-Users-manirudh-Desktop-Projects/f30e6ff6-2408-4ab8-b17a-3f631ce9057e/scratchpad/p09_payguard_logs/cases_worker.log",
+    "pid_after": 45796,
+    "pid_before": 45796
+  },
+  "consumer_log_delta": "case_stream: retrying batch after attempt 1/5 hit a retryable conflict (DeadlockDetected: deadlock detected\nDETAIL:  Process 47718 waits for ShareLock on transaction 50854; blocked by process 47716.\nProcess 47716 waits for ShareLock on transaction 50855; blocked by process 47718.\nHINT:  See server log for query details.\nCONTEXT:  while inserting index tuple (129,43) in relation \"cases\")\ncase_stream: batch succeeded on attempt 2/5 after a retryable conflict (messages=1)\n",
+  "criteria": [
+    {
+      "detail": {
+        "log_line": "case_stream: retrying batch after attempt 1/5 hit a retryable conflict (DeadlockDetected: deadlock detected\nDETAIL:  Process 47718 waits for ShareLock on transaction 50854; blocked by process 47716.\nProcess 47716 waits for ShareLock on transaction 50855; blocked by process 47718.\nHINT:  See server log for query details.\nCONTEXT:  while inserting index tuple (129,43) in relation \"cases\")\n",
+        "retry_logged": true,
+        "sqlstate": "40P01"
+      },
+      "name": "I1",
+      "ok": true,
+      "title": "the consumer was genuinely the victim (SQLSTATE 40P01/40001 in its own captured log)"
+    },
+    {
+      "detail": {
+        "first_attempt": 1,
+        "success_attempt": 2,
+        "success_logged": true
+      },
+      "name": "I2",
+      "ok": true,
+      "title": "the retry fired and a later attempt succeeded"
+    },
+    {
+      "detail": {
+        "duplicated": 0,
+        "missing": 0,
+        "orphaned": 0,
+        "sent": 1
+      },
+      "name": "I3",
+      "ok": true,
+      "title": "nothing was lost: exactly one case-store event row per acknowledged authorization"
+    },
+    {
+      "detail": {
+        "alive_after": true,
+        "alive_before": true,
+        "pid_after": 45796,
+        "pid_before": 45796
+      },
+      "name": "I4",
+      "ok": true,
+      "title": "the consumer survived: same pid, alive before and after"
+    },
+    {
+      "detail": {
+        "disk_free_gib_end": 12.072,
+        "disk_free_gib_start": 12.075,
+        "disk_tripped": false,
+        "injector_sessions_open": 0
+      },
+      "name": "I5",
+      "ok": true,
+      "title": "cleanup: injector sessions closed, disk recorded"
+    }
+  ],
+  "exit_code": 0,
+  "finished_utc": "2026-12-11T05:23:44.752345+00:00",
+  "i1_achieved": true,
+  "i3_detail": {
+    "counts": {
+      "auth_dlk_cc0ecbae64_0": 1
+    },
+    "duplicated": 0,
+    "duplicated_ids": [],
+    "missing": 0,
+    "missing_ids": [],
+    "orphaned": 0,
+    "sent": 1
+  },
+  "label": "first",
+  "limits": [
+    "One laptop, one disposable database, synthetic authorizations.",
+    "Shows one induced deadlock was absorbed without loss (or was not); does not establish behaviour under many concurrent conflicts, a conflict outliving the attempt budget, or a non-retryable fault, and says nothing about alerting or bounding a crash loop."
+  ],
+  "not_a_load_or_capacity_claim": true,
+  "parsed_log": {
+    "retries": [
+      {
+        "attempt": 1,
+        "exception_class": "DeadlockDetected",
+        "line": "case_stream: retrying batch after attempt 1/5 hit a retryable conflict (DeadlockDetected: deadlock detected\nDETAIL:  Process 47718 waits for ShareLock on transaction 50854; blocked by process 47716.\nProcess 47716 waits for ShareLock on transaction 50855; blocked by process 47718.\nHINT:  See server log for query details.\nCONTEXT:  while inserting index tuple (129,43) in relation \"cases\")\n",
+        "message": "deadlock detected\nDETAIL:  Process 47718 waits for ShareLock on transaction 50854; blocked by process 47716.\nProcess 47716 waits for ShareLock on transaction 50855; blocked by process 47718.\nHINT:  See server log for query details.\nCONTEXT:  while inserting index tuple (129,43) in relation \"cases\"",
+        "of": 5
+      }
+    ],
+    "successes": [
+      {
+        "attempt": 2,
+        "line": "case_stream: batch succeeded on attempt 2/5 after a retryable conflict",
+        "of": 5
+      }
+    ]
+  },
+  "protocol": "docs/CASE_STORE_DEADLOCK_INJECTION_PROTOCOL.md",
+  "protocol_sha256": "ddb6d92da85073a3120b20c49999db0b80e20254ef888645d7027588ff525ba4",
+  "ran_from_commit": "961d577b2ed587c6cc06db64b9da1f46fe5954a0",
+  "resources": {
+    "disk_free_gib_end": 12.072,
+    "disk_free_gib_start": 12.075,
+    "disk_tripped": false
+  },
+  "run_nonce": "cc0ecbae64",
+  "started_utc": "2026-12-11T05:23:42.374853+00:00",
+  "synthetic_data": true,
+  "tree_dirty_at_run": [
+    "?? .DS_Store"
+  ],
+  "verdict": "pass",
+  "winning_attempt": {
+    "auth_id": "auth_dlk_cc0ecbae64_0",
+    "case_id": "case_auth_dlk_cc0ecbae64_0",
+    "index": 0
+  }
+}

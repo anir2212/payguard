@@ -1,6 +1,7 @@
 name: payguard
 services:
   postgres:
+    restart: unless-stopped
     image: postgres:16
     environment:
       POSTGRES_DB: payguard
@@ -13,6 +14,7 @@ services:
       interval: 3s
       retries: 20
   redis:
+    restart: unless-stopped
     image: redis:7.4-alpine
     profiles: [stream]
     command: redis-server --appendonly yes
@@ -23,6 +25,7 @@ services:
       interval: 3s
       retries: 20
   kafka:
+    restart: unless-stopped
     image: apache/kafka:3.9.1
     profiles: [stream]
     hostname: kafka
@@ -56,6 +59,7 @@ services:
         --partitions 6 --replication-factor 1
     depends_on: [kafka]
   api:
+    restart: unless-stopped
     image: payguard-api:local
     build: {context: ., dockerfile: Dockerfile.api}
     profiles: [packaged]
@@ -70,6 +74,7 @@ services:
       postgres: {condition: service_healthy}
       score: {condition: service_healthy}
   outbox:
+    restart: unless-stopped
     image: payguard-api:local
     profiles: [packaged]
     command: ["java", "-cp", "lib/*", "com.payguard.service.OutboxMainKt"]
@@ -82,6 +87,7 @@ services:
       postgres: {condition: service_healthy}
       kafka-init: {condition: service_completed_successfully}
   score:
+    restart: unless-stopped
     image: payguard-score:local
     build: {context: ./fraud, dockerfile: Dockerfile}
     profiles: [packaged]
@@ -103,6 +109,7 @@ services:
       start_period: 10s
       retries: 20
   features:
+    restart: unless-stopped
     image: payguard-score:local
     profiles: [packaged]
     command: [".venv/bin/python", "-m", "payguard_fraud.feature_stream"]
@@ -124,6 +131,7 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
   cases-api:
+    restart: unless-stopped
     image: payguard-score:local
     profiles: [packaged]
     # Not published: the gateway (port 18119) is the only way in.
@@ -143,6 +151,7 @@ services:
       start_period: 10s
       retries: 20
   cases-worker:
+    restart: unless-stopped
     image: payguard-score:local
     profiles: [packaged]
     command: [".venv/bin/python", "-m", "payguard_fraud.case_stream"]
@@ -158,12 +167,14 @@ services:
     profiles: [packaged]
     # Static files only; served to the browser through the gateway.
   dex:
+    restart: unless-stopped
     # Local OpenID Connect identity provider with two static demo users.
     image: ghcr.io/dexidp/dex:v2.41.1
     profiles: [packaged]
     command: ["dex", "serve", "/etc/dex/config.yaml"]
     volumes: [./deploy/dex.yaml:/etc/dex/config.yaml:ro]
   oauth2-proxy:
+    restart: unless-stopped
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.7.1
     profiles: [packaged]
     # The browser signs in at the issuer URL through the gateway, while this
@@ -196,6 +207,7 @@ services:
       - --cookie-secret=local-demo-only-cookie-secret-32
     depends_on: [dex]
   gateway:
+    restart: unless-stopped
     # Authenticating reverse proxy in front of the console and both APIs.
     image: nginx:1.27.2-alpine
     profiles: [packaged]
@@ -226,6 +238,7 @@ services:
     volumes: [./bench:/opt/payguard/bench]
     depends_on: [api, cases-worker, features, outbox, gateway]
   prometheus:
+    restart: unless-stopped
     image: prom/prometheus@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e
     profiles: [observe]
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=3d"]
@@ -235,6 +248,7 @@ services:
       - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheusdata:/prometheus
   grafana:
+    restart: unless-stopped
     image: grafana/grafana@sha256:74144189b38447facf737dfd0f3906e42e0776212bf575dc3334c3609183adf7
     profiles: [observe]
     environment:

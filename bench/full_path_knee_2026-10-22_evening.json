@@ -2,7 +2,7 @@
   "what": "Re-measured saturation of the full scored path after reason codes only for declines and batched Kafka traffic",
   "date": "2026-10-22",
   "hardware": "Apple M3 Pro, 11 cores, 18 GiB; Docker Desktop VM with 11 CPUs and 11.67 GiB; k6 2.3.0 natively on the same Mac",
-  "code": "images with (PAYGUARD_EXPLAIN=declines, batched outbox and consumer commits), default 4 scorer workers x 1 thread",
+  "code": "commit 6770ae7 images (PAYGUARD_EXPLAIN=declines, batched outbox and consumer commits), default 4 scorer workers x 1 thread",
   "method": "Each run on a fresh Compose project with new volumes, a 15 s warm-up at 100/s, then 15 s of bench/load_full.js; CPU from each container's cgroup counter as in bench/explain_ab_2026-10-22.json. Two passes, the second in reverse order: 750, 850, 950, 1050, then 1050, 950, 850, 750. A shared lock kept other heavy jobs off the machine; ordinary desktop applications were open and used about one core.",
   "earlier_single_runs_for_comparison": {
     "source": "bench/full_path_limit_2026-10-22.json (before both CPU changes, same workload, docker-stats sampling)",
