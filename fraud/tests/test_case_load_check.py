@@ -3,12 +3,70 @@
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 
 from payguard_fraud import case_load_check as check
 
 CARDS = [f"card_{index:04d}" for index in range(50)]
+
+
+class FakeCursor:
+    """Answers every query `collect_facts` can issue, from one table_counts map.
+
+    A bare `SELECT count(*) FROM <table>` (no WHERE, no subquery) - exactly what
+    `total_rows` emits - returns the given table's current count. Every other
+    scalar query (the WHERE-scoped per-run counts, pg_stat_* readings) answers 0,
+    and every row-returning query answers an empty list. Neither is exercised by
+    the rows_written test below; only the whole-table totals matter here.
+    """
+
+    _WHOLE_TABLE = re.compile(r"SELECT count\(\*\) FROM (\w+)")
+
+    def __init__(self, table_counts: dict[str, int]):
+        self.table_counts = table_counts
+        self._kind = "rows"
+        self._value: object = []
+
+    def __enter__(self) -> FakeCursor:
+        return self
+
+    def __exit__(self, *exc: object) -> bool:
+        return False
+
+    def execute(self, sql: str, params: tuple = ()) -> None:
+        normalized = " ".join(sql.split())
+        match = self._WHOLE_TABLE.fullmatch(normalized)
+        if match and match.group(1) in self.table_counts:
+            self._kind, self._value = "scalar", self.table_counts[match.group(1)]
+        elif normalized.startswith(("SELECT count", "SELECT coalesce")):
+            self._kind, self._value = "scalar", 0
+        else:
+            self._kind, self._value = "rows", []
+
+    def fetchone(self) -> tuple | None:
+        return (self._value,) if self._kind == "scalar" else None
+
+    def fetchall(self) -> list:
+        return self._value if self._kind == "rows" else []
+
+
+class FakeConnection:
+    def __init__(self, table_counts: dict[str, int]):
+        self.table_counts = table_counts
+
+    def cursor(self) -> FakeCursor:
+        return FakeCursor(self.table_counts)
+
+    def close(self) -> None:
+        pass
+
+
+def empty_runner() -> check.Runner:
+    """A Runner that sent nothing, for exercising `collect_facts` without a stack."""
+    args = check.build_parser().parse_args(["--label", "unit-test"])
+    return check.Runner(args)
 
 
 def test_request_is_deterministic_and_tagged():
@@ -206,6 +264,45 @@ def test_an_abort_is_invalid_even_when_every_criterion_holds():
     facts = passing_facts()
     checks = check.evaluate_criteria(facts)
     assert check.verdict(checks, check.validity(facts), aborted=True) == ("invalid", 2)
+
+
+def test_rows_written_is_the_runs_delta_not_the_whole_tables(monkeypatch):
+    """C10's rows_written must count rows THIS run wrote, the way C3 already does.
+
+    The fixture tables already hold a large baseline (left behind by earlier
+    checks that reused the disposable stack) and the run under test adds only a
+    small, known number of rows on top. If `collect_facts` ever goes back to
+    summing whole-table counts, it reports the pre-run baseline plus the real
+    delta instead of just the delta, and this assertion fails.
+    """
+    ledger_dsn, case_dsn = "ledger-dsn", "case-dsn"
+    baseline_ledger = {table: 10_000 for table in check.LEDGER_TABLES}
+    baseline_case = {table: 5_000 for table in check.CASE_TABLES}
+    after_ledger = {table: count + 7 for table, count in baseline_ledger.items()}
+    after_case = {table: count + 3 for table, count in baseline_case.items()}
+    # 10 ledger tables * 7 + 4 case tables * 3 = 82 rows this run actually wrote.
+    expected_delta = 82
+    assert (sum(after_ledger.values()) + sum(after_case.values())
+            - sum(baseline_ledger.values()) - sum(baseline_case.values())) == expected_delta
+
+    def fake_connect(dsn: str):
+        return {ledger_dsn: FakeConnection(after_ledger),
+                case_dsn: FakeConnection(after_case)}[dsn]
+
+    monkeypatch.setattr(check, "connect", fake_connect)
+    baseline = {
+        "case_deadlocks": 0, "ledger_deadlocks": 0, "case_backends": 1,
+        "attempts_before_window": 0, "cpu_lock_held": True,
+        "ledger_rows": baseline_ledger, "case_rows": baseline_case,
+    }
+
+    facts = check.collect_facts(empty_runner(), ledger_dsn, case_dsn, baseline, 0.5,
+                                {"api": True})
+
+    assert facts["rows_written"] == expected_delta
+    # The regression this guards against: reverting to a whole-table count would
+    # report the baseline on top of the delta, over 15,000 - nowhere near 82.
+    assert facts["rows_written"] != (sum(after_ledger.values()) + sum(after_case.values()))
 
 
 def test_reply_payload_parses_json():
