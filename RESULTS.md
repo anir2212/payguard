@@ -1,5 +1,19 @@
 # PayGuard measured results
 
+## Request errors and event ordering, 17 December 2026 — local checks only
+
+`pytest tests` with a throwaway PostgreSQL 14: 169 passed before, 170 after; Ruff passed. Kotlin `HttpErrorMappingTest`, `DomainPropertiesTest`, `IdempotencyHashTest` and `SettlementFixtureTest`: 8 passed. The Testcontainers `PaymentIntegrationTest` needs Docker and was not run. Against the built API on the same throwaway database, malformed JSON, missing fields, a bad date and a non-JSON content type returned 500 before and 400, 400, 400 and 415 after.
+
+## Dead-letter handling for malformed events, 17 December 2026 — unit tests only, not broker-verified
+
+The owner decided the open question from the 11 December finding below: a malformed event goes to a durable dead-letter topic, and a failed dead-letter write halts processing. Both consumers now do this (`fraud/src/payguard_fraud/dead_letter.py`, commit `288f111`).
+
+- **What ran.** macOS, Python 3.12, `pytest tests`: **166 passed, 3 skipped** (the skips need a PostgreSQL DSN), against 122 passed, 3 skipped before the change. The 44 new cases are in `fraud/tests/test_dead_letter.py`, written before the code. Ruff was clean.
+- **Covered with fake Kafka clients.** The record is acknowledged before the commit, with raw bytes, key and position. A delivery error, flush timeout or `produce` exception halts with no commit. A retried database conflict writes the dead-letter record once. Store errors are not dead-lettered. Valid events never create a producer. The payload and key do not appear in output.
+- **One check with the real client library.** Pointed at a closed port, the writer halted after about 10 seconds with `_MSG_TIMED_OUT`. This exercises the failure path only; no broker was involved.
+- **Not verified.** No Kafka broker ran, and nothing used Docker. An acknowledged write, `acks=all`, the headers as a broker stores them, topic creation by `kafka-init` and `make topics`, offsets after a halt and restart, and the Prometheus scrape are all unverified. No scored check was rerun or reclassified.
+- **Limits.** The broker has replication factor 1, so `acks=all` means one replica. Only parse and validation failures are dead-lettered. A valid-looking event that the store rejects still stops the consumer on the same offset: by the feature code, a timestamp without a time zone raises `TypeError` against a card history that has one.
+
 ## Sustained-load functional check of the PostgreSQL case store, 11 December 2026 — FIRST SCORED RUN FAILED
 
 The [protocol](docs/CASE_STORE_LOAD_PROTOCOL.md) was committed **alone** at `8ffc47a` (SHA-256
@@ -133,6 +147,8 @@ fix that should be stated plainly rather than discovered later.
 skip and commit, route to a dead-letter topic, or halt loudly — is a real design decision with data-loss
 consequences either way, and it is recorded as a finding rather than taken unilaterally. The checker's
 missing `mcc` was unambiguously our own defect. **Later correction:** commit `4575888` added `mcc` to the injected payload and a regression test that validates it with `ScoreRequest`. That prevents this checker from creating the same malformed message again; it does not repair the old uncommitted offset or either consumer's behavior on other malformed records. No scored check was rerun or reclassified by this correction.
+
+**Later, 17 December:** the owner chose a dead-letter topic with a halt if it cannot be written; see [the section at the top](#dead-letter-handling-for-malformed-events-17-december-2026--unit-tests-only-not-broker-verified). The account above describes the code as it was on 11 December.
 
 ### Post-fix re-verification, 11 December 2026 — FAILED on C8, and NOT evidence the fix works
 

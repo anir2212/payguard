@@ -19,6 +19,8 @@ import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
+import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.plugins.ContentTransformationException
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.receive
@@ -35,25 +37,41 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
+import java.time.format.DateTimeParseException
 
 @Serializable
 data class ErrorResponse(val error: String)
 
-fun Application.payGuardModule(database: Database = Database()) {
-    val cards = CardService(database)
-    val payments = PaymentService(database, cards)
-    val settlements = SettlementService(database)
+/** Content negotiation and error mapping: a request the caller got wrong is never reported as a 500. */
+fun Application.payGuardHttp() {
     val appLog = environment.log
     install(ContentNegotiation) { json() }
     install(StatusPages) {
         exception<IllegalArgumentException> { call, cause ->
             call.respond(HttpStatusCode.BadRequest, ErrorResponse(cause.message ?: "invalid request"))
         }
+        // Ktor raises this for a body that is not the expected JSON.
+        exception<BadRequestException> { call, _ ->
+            call.respond(HttpStatusCode.BadRequest, ErrorResponse("invalid request body"))
+        }
+        exception<ContentTransformationException> { call, _ ->
+            call.respond(HttpStatusCode.UnsupportedMediaType, ErrorResponse("request body must be JSON"))
+        }
+        exception<DateTimeParseException> { call, _ ->
+            call.respond(HttpStatusCode.BadRequest, ErrorResponse("date must be YYYY-MM-DD"))
+        }
         exception<Exception> { call, cause ->
             appLog.error("request failed", cause)
             call.respond(HttpStatusCode.InternalServerError, ErrorResponse("internal error"))
         }
     }
+}
+
+fun Application.payGuardModule(database: Database = Database()) {
+    val cards = CardService(database)
+    val payments = PaymentService(database, cards)
+    val settlements = SettlementService(database)
+    payGuardHttp()
     routing {
         get("/health") { call.respond(mapOf("status" to "ok")) }
         get("/metrics") {

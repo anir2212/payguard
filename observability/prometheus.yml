@@ -10,3 +10,7 @@ scrape_configs:
   - job_name: payguard-score
     static_configs:
       - targets: [host.docker.internal:18086]
+  # Packaged stack only: the consumers publish no host port.
+  - job_name: payguard-consumers
+    static_configs:
+      - targets: [features:9108, cases-worker:9108]

@@ -50,3 +50,25 @@ def test_recent_small_authorizations_ground_card_testing_pattern(tmp_path) -> No
     result = build_graph(store).invoke({"case_id": "case_auth_small_2"})["result"]
     assert result["pattern"] == "card_testing"
     assert len(result["claims"][0]["citations"]) == 3
+
+
+def test_history_is_ordered_by_instant_when_timestamps_differ_in_precision(tmp_path) -> None:
+    """Java's ``Instant.toString`` drops zero fractions, so text order is not time order."""
+    store = CaseStore(tmp_path / "cases.sqlite")
+    stamps = ("2026-10-11T08:00:00Z", "2026-10-11T08:00:00.500Z", "2026-10-11T08:00:00.500001Z")
+    for index, stamp in enumerate(stamps):
+        store.observe({
+            "timestamp": stamp,
+            "request": {"authId": f"auth_{index}", "cardId": "card_p", "merchantId": "shop",
+                        "amountMinor": 100, "deviceId": "d"},
+            "result": {"status": "DECLINED", "modelScore": 0.95},
+        })
+
+    def history(index: int) -> list[str]:
+        return [row["transactionId"] for row in store.get_card_history(f"case_auth_{index}")]
+
+    assert history(0) == ["auth_0"]  # later same-second events are not prior history
+    assert history(1) == ["auth_0", "auth_1"]
+    assert history(2) == ["auth_0", "auth_1", "auth_2"]
+    assert [row["case_id"] for row in store.list_cases()] == [
+        "case_auth_2", "case_auth_1", "case_auth_0"]

@@ -56,7 +56,10 @@ services:
         do sleep 2; done;
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092
         --create --if-not-exists --topic payguard.authorization
-        --partitions 6 --replication-factor 1
+        --partitions 6 --replication-factor 1 &&
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092
+        --create --if-not-exists --topic payguard.authorization.dlq
+        --partitions 1 --replication-factor 1 --config retention.ms=-1
     depends_on: [kafka]
   api:
     restart: unless-stopped
@@ -116,6 +119,7 @@ services:
     environment:
       PAYGUARD_REDIS_URL: redis://redis:6379/0
       PAYGUARD_KAFKA_BROKERS: kafka:9092
+      PAYGUARD_CONSUMER_METRICS_PORT: "9108"
     depends_on:
       redis: {condition: service_healthy}
       kafka-init: {condition: service_completed_successfully}
@@ -158,6 +162,7 @@ services:
     environment:
       PAYGUARD_CASE_DSN: postgresql://payguard_cases:local-demo-only@postgres:5432/payguard_cases
       PAYGUARD_KAFKA_BROKERS: kafka:9092
+      PAYGUARD_CONSUMER_METRICS_PORT: "9108"
     depends_on:
       cases-db-init: {condition: service_completed_successfully}
       kafka-init: {condition: service_completed_successfully}

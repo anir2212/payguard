@@ -8,15 +8,27 @@ import os
 import redis
 from confluent_kafka import Consumer
 
+from payguard_fraud.dead_letter import (
+    DeadLetterWriter,
+    parse_or_dead_letter,
+    start_metrics_from_env,
+)
 from payguard_fraud.score_api import FeatureStore, ScoreRequest, to_event
 
 BATCH = 500
+
+
+def parse_request(value: bytes) -> ScoreRequest:
+    payload = json.loads(value)
+    return ScoreRequest.model_validate(payload["request"] | {"timestamp": payload["timestamp"]})
 
 
 def main() -> None:
     broker = os.getenv("PAYGUARD_KAFKA_BROKERS", "127.0.0.1:19092")
     client = redis.Redis.from_url(os.getenv("PAYGUARD_REDIS_URL", "redis://127.0.0.1:16379/0"))
     store = FeatureStore(client)
+    dead_letters = DeadLetterWriter(broker, "feature_stream")
+    start_metrics_from_env(dead_letters)
     consumer = Consumer({
         "bootstrap.servers": broker,
         "group.id": "payguard-features-v1",
@@ -26,17 +38,16 @@ def main() -> None:
     consumer.subscribe(["payguard.authorization"])
     try:
         while True:
-            # One synchronous commit per batch, after every event in it is applied.
+            # One synchronous commit per batch, after every event in it is applied
+            # or, if malformed, acknowledged by the dead-letter topic.
             # A crash mid-batch replays the batch; observe() skips seen event IDs.
             messages = consumer.consume(num_messages=BATCH, timeout=1.0)
             for message in messages:
                 if message.error():
                     raise RuntimeError(str(message.error()))
-                payload = json.loads(message.value())
-                request = ScoreRequest.model_validate(payload["request"] | {
-                    "timestamp": payload["timestamp"]
-                })
-                store.observe(to_event(request))
+                request = parse_or_dead_letter(message, parse_request, dead_letters)
+                if request is not None:
+                    store.observe(to_event(request))
             if messages:
                 consumer.commit(asynchronous=False)
     finally:

@@ -4,6 +4,9 @@ A design note, not a protocol and not an implementation. It exists because the c
 consequences in every direction and should be made deliberately rather than by whoever next touches the
 code.
 
+**Decided on 17 December 2026** (see [Status](#status)). The text up to Status is the note as written
+before the decision, and describes the code as it was then.
+
 ## How this came up
 
 On 11 December `feature_stream` was found dead. It had crashed on a message published by this
@@ -88,6 +91,21 @@ the bug as a feature.
 
 ## Status
 
-**Open. Nothing here is implemented.** The checker defect that exposed the class is fixed; the class
-itself is untouched in both consumers, and `feature_stream` remains dead on its uncommitted poison offset
-rather than being restarted into a crash loop.
+**Decided and implemented, 17 December 2026. Not yet run against a broker.**
+
+The owner chose B with a halt as its only fallback: a non-retryable parse or validation failure is
+written to the durable topic `payguard.authorization.dlq`, and if that write fails, processing halts with
+no offset commit. The recommendation above to skip and commit when no dead-letter topic is configured
+was **not** adopted: nothing is ever skipped.
+
+The code is `fraud/src/payguard_fraud/dead_letter.py`, used by both consumers, and
+`fraud/tests/test_dead_letter.py` checks it with fake Kafka clients. The README's
+[malformed events](../README.md#malformed-events) section describes operation.
+
+Still open:
+
+- A broker test that publishes an unparseable message and shows the consumer making progress, and a
+  second one with the topic missing that shows it halting with the offset unchanged.
+- Someone or something that reads the topic, an alert on it, a replay tool, and an agreed retention
+  period. It keeps records without a time limit for now.
+- Events that parse but that the store rejects still halt the consumer, as before.
