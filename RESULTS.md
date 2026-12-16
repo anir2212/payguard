@@ -107,10 +107,10 @@ So: **the repair is demonstrated under load; the harness that demonstrated it br
 
 Diagnosing this run surfaced something larger than the run itself.
 
-**1. Our own injection checker publishes a payload that other consumers cannot parse.** The message
-`case_deadlock_check.py` puts on the shared `payguard.authorization` topic carries `authId`, `cardId`,
+**1. At the time, our own injection checker published a payload that other consumers could not parse.** The message
+`case_deadlock_check.py` put on the shared `payguard.authorization` topic carried `authId`, `cardId`,
 `merchantId`, `amountMinor`, `deviceId` and `merchantRisk` — but **no `mcc`**, which `ScoreRequest`
-requires. It satisfies `CaseStore.observe` and nothing else.
+requires. It satisfied `CaseStore.observe` and nothing else.
 
 **2. `feature_stream` was found already dead because of it**, crashed on that message from the *earlier*
 isolated injection check, and it cannot recover: offsets are committed only after a whole batch, so the
@@ -129,10 +129,10 @@ silent permanent death into an **infinite crash loop on the same uncommitted off
 visible, which is worth something, but it is not recovery, and it is a direct consequence of the earlier
 fix that should be stated plainly rather than discovered later.
 
-**None of this is fixed here.** Deciding what a consumer should do with a message it can never process —
+**None of this was fixed in the scored run.** Deciding what a consumer should do with a message it can never process —
 skip and commit, route to a dead-letter topic, or halt loudly — is a real design decision with data-loss
 consequences either way, and it is recorded as a finding rather than taken unilaterally. The checker's
-missing `mcc` is unambiguously our own defect and is the one piece that should simply be corrected.
+missing `mcc` was unambiguously our own defect. **Later correction:** commit `4575888` added `mcc` to the injected payload and a regression test that validates it with `ScoreRequest`. That prevents this checker from creating the same malformed message again; it does not repair the old uncommitted offset or either consumer's behavior on other malformed records. No scored check was rerun or reclassified by this correction.
 
 ### Post-fix re-verification, 11 December 2026 — FAILED on C8, and NOT evidence the fix works
 
