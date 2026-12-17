@@ -1,5 +1,9 @@
 # PayGuard measured results
 
+## Case timestamp boundary guard, 17 December 2026 — local SQLite probe
+
+Two valid ISO timestamps at the edges of Python's year range can overflow when converted to UTC. `_sortable` now catches that overflow and keeps the original timestamp, so `CaseStore.observe` can still record the event and `get_card_history` can retrieve it. A direct Python 3.13 SQLite probe exercised both `0001-01-01T00:00:00+14:00` and `9999-12-31T23:59:59-12:00`; `py_compile` passed. The new parametrized pytest regression is included in this PR; its check status is reported on the PR. This was not a broker or PostgreSQL check. Those exceptional values remain raw text and may not sort in true chronological order; ordinary representable timestamps still use fixed-width UTC.
+
 ## Request errors and event ordering, 17 December 2026 — local checks only
 
 `pytest tests` with a throwaway PostgreSQL 14: 169 passed before, 170 after; Ruff passed. Kotlin `HttpErrorMappingTest`, `DomainPropertiesTest`, `IdempotencyHashTest` and `SettlementFixtureTest`: 8 passed. The Testcontainers `PaymentIntegrationTest` needs Docker and was not run. Against the built API on the same throwaway database, malformed JSON, missing fields, a bad date and a non-JSON content type returned 500 before and 400, 400, 400 and 415 after.

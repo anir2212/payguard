@@ -93,14 +93,15 @@ def _sortable(timestamp: str) -> str:
     """Fixed-width UTC, so the text comparisons in SQL order events by instant.
 
     Java's ``Instant.toString`` writes 0, 3, 6 or 9 fraction digits, and
-    ``...00Z`` sorts after ``...00.5Z``. Text that is not ISO 8601 is kept as
-    it is. Rows stored before this normalisation are not rewritten.
+    ``...00Z`` sorts after ``...00.5Z``. Invalid text and values whose UTC
+    conversion overflows are kept as-is; those exceptional rows may not sort
+    chronologically. Older rows are not rewritten.
     """
     try:
         at = datetime.fromisoformat(timestamp)
-    except ValueError:
+        at = at.replace(tzinfo=UTC) if at.tzinfo is None else at.astimezone(UTC)
+    except (ValueError, OverflowError):
         return timestamp
-    at = at.replace(tzinfo=UTC) if at.tzinfo is None else at.astimezone(UTC)
     return at.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 

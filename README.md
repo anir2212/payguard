@@ -22,6 +22,8 @@ An authorization places a hold. A later capture posts a balanced transfer. The s
 
 The [measured results](RESULTS.md) give hardware, denominators, raw artifacts, and limitations. These checks do not establish live card-network capacity or real-world fraud accuracy.
 
+Case event timestamps are stored as fixed-width UTC when conversion is representable. At the extreme year boundaries, UTC conversion can overflow; the store retains the original timestamp and event instead, so those exceptional rows may not sort in true chronological order. Older rows were not rewritten.
+
 ## Malformed events
 
 An event that the feature or case consumer cannot parse or validate is written unchanged to the `payguard.authorization.dlq` topic, with `acks=all`. The consumer commits its offset only after the broker acknowledges that write. If the write fails, the consumer prints `HALT`, stops without committing and drops nothing. Under Compose's `restart: unless-stopped` it then restarts, retries the same record and halts again until the topic is writable. Valid events, retries of database conflicts and other store errors behave as before.

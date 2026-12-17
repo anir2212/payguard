@@ -5,9 +5,25 @@ from __future__ import annotations
 import pytest
 
 from payguard_fraud.case_agent import build_graph
-from payguard_fraud.case_store import Actor, CaseStore
+from payguard_fraud.case_store import Actor, CaseStore, _sortable
 
 LEAD = Actor("lead_1", "lead")
+
+
+@pytest.mark.parametrize("stamp", [
+    "0001-01-01T00:00:00+14:00",
+    "9999-12-31T23:59:59-12:00",
+])
+def test_timestamp_normalization_does_not_crash_on_utc_overflow(stamp: str, tmp_path) -> None:
+    assert _sortable(stamp) == stamp
+    store = CaseStore(tmp_path / "boundary.sqlite")
+    assert store.observe({
+        "timestamp": stamp,
+        "request": {"authId": "auth_boundary", "cardId": "card_boundary",
+                    "merchantId": "shop", "mcc": "5411", "amountMinor": 100, "deviceId": "d"},
+        "result": {"status": "DECLINED", "modelScore": 0.95},
+    }) == "case_auth_boundary"
+    assert len(store.get_card_history("case_auth_boundary")) == 1
 
 
 def test_high_score_opens_once_and_requires_review(tmp_path) -> None:
