@@ -89,6 +89,22 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="microseconds")
 
 
+def _sortable(timestamp: str) -> str:
+    """Fixed-width UTC, so the text comparisons in SQL order events by instant.
+
+    Java's ``Instant.toString`` writes 0, 3, 6 or 9 fraction digits, and
+    ``...00Z`` sorts after ``...00.5Z``. Invalid text and values whose UTC
+    conversion overflows are kept as-is; those exceptional rows may not sort
+    chronologically. Older rows are not rewritten.
+    """
+    try:
+        at = datetime.fromisoformat(timestamp)
+        at = at.replace(tzinfo=UTC) if at.tzinfo is None else at.astimezone(UTC)
+    except (ValueError, OverflowError):
+        return timestamp
+    return at.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
 class CaseStore:
     def __init__(self, path: Path | None = None, dsn: str | None = None):
         if (path is None) == (dsn is None):
@@ -156,11 +172,12 @@ class CaseStore:
         case_id = f"case_{auth_id}"
         score = result.get("modelScore")
         opens = isinstance(score, (float, int)) and score >= threshold
+        event_at = _sortable(payload["timestamp"])
         with self._tx() as db:
             db.execute("""INSERT INTO events VALUES (?,?,?,?,?,?)
                 ON CONFLICT (auth_id) DO NOTHING""", (
                 auth_id, request["cardId"], request["merchantId"],
-                request.get("deviceId", "device_demo"), payload["timestamp"],
+                request.get("deviceId", "device_demo"), event_at,
                 json.dumps(payload, separators=(",", ":")),
             ))
             if opens:
@@ -168,7 +185,7 @@ class CaseStore:
                     (case_id,auth_id,card_id,merchant_id,created_at) VALUES (?,?,?,?,?)
                     ON CONFLICT (case_id) DO NOTHING""", (
                     case_id, auth_id, request["cardId"], request["merchantId"],
-                    payload["timestamp"],
+                    event_at,
                 )).rowcount
                 if created == 1:
                     self._audit(db, SYSTEM, "case_opened", case_id, {"modelScore": score})

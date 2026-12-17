@@ -11,6 +11,11 @@ from collections.abc import Callable
 from confluent_kafka import Consumer
 
 from payguard_fraud.case_store import CaseStore
+from payguard_fraud.dead_letter import (
+    DeadLetterWriter,
+    parse_or_dead_letter,
+    start_metrics_from_env,
+)
 
 BATCH = 500
 
@@ -39,25 +44,53 @@ def is_retryable(exc: BaseException) -> bool:
     return "database is locked" in str(exc).lower()
 
 
+def parse_event(value: bytes) -> dict:
+    """The decoded event, checked for the fields ``CaseStore.observe`` needs.
+
+    Deliberately narrower than ``score_api.ScoreRequest``: this consumer has
+    never needed ``mcc`` or ``amountMinor`` to store an event.
+    """
+    payload = json.loads(value)
+    request, result = payload["request"], payload["result"]
+    required = (request["authId"], request["cardId"], request["merchantId"],
+                payload["timestamp"], request.get("deviceId", "device_demo"))
+    if not isinstance(result, dict) or not all(isinstance(item, str) for item in required):
+        raise TypeError("authorization event has a field of the wrong type")
+    return payload
+
+
 def store_batch(store: CaseStore, messages: list,
-                sleep: Callable[[float], None] = time.sleep) -> int:
+                sleep: Callable[[float], None] = time.sleep,
+                dead_letters: DeadLetterWriter | None = None) -> int:
     """Store every message in one batch, retrying retryable database conflicts.
 
     Returns the attempt number that succeeded. A retry re-stores messages that
     already succeeded earlier in the batch, which is safe only because
     ``CaseStore.observe`` is idempotent per authorization id; that idempotence is
-    what makes this at-least-once rather than at-most-once. A non-retryable error,
-    or a retryable one that outlives the attempt budget, is raised to the caller so
-    the batch is never committed.
+    what makes this at-least-once rather than at-most-once. A non-retryable store
+    error, or a retryable one that outlives the attempt budget, is raised to the
+    caller so the batch is never committed.
+
+    A message that fails to parse or validate is written to the dead-letter topic
+    instead, once per batch however many attempts follow. If that write fails,
+    ``DeadLetterError`` is raised and, again, nothing is committed.
     """
     attempts = _attempts()
     backoff = _backoff_seconds()
+    dead_letters = dead_letters or DeadLetterWriter(_brokers(), "case_stream")
+    dead_lettered: set[int] = set()  # Batch positions already acknowledged.
     for attempt in range(1, attempts + 1):
         try:
-            for message in messages:
+            for index, message in enumerate(messages):
                 if message.error():
                     raise RuntimeError(str(message.error()))
-                store.observe(json.loads(message.value()))
+                if index in dead_lettered:
+                    continue
+                payload = parse_or_dead_letter(message, parse_event, dead_letters)
+                if payload is None:
+                    dead_lettered.add(index)
+                else:
+                    store.observe(payload)
             if attempt > 1:
                 # Observability only: confirms a retryable conflict was actually
                 # retried and the batch still committed. Does not affect storage,
@@ -76,21 +109,28 @@ def store_batch(store: CaseStore, messages: list,
     raise AssertionError("unreachable: the attempt loop either returns or raises")
 
 
+def _brokers() -> str:
+    return os.getenv("PAYGUARD_KAFKA_BROKERS", "127.0.0.1:19094")
+
+
 def main() -> None:
     store = CaseStore.from_env()
     consumer = Consumer({
-        "bootstrap.servers": os.getenv("PAYGUARD_KAFKA_BROKERS", "127.0.0.1:19094"),
+        "bootstrap.servers": _brokers(),
         "group.id": "payguard-cases-v1", "enable.auto.commit": False,
         "auto.offset.reset": "earliest",
     })
     consumer.subscribe(["payguard.authorization"])
+    dead_letters = DeadLetterWriter(_brokers(), "case_stream")
+    start_metrics_from_env(dead_letters)
     try:
         while True:
-            # One synchronous commit per batch, after every message in it is stored.
+            # One synchronous commit per batch, after every message in it is stored
+            # or, if malformed, acknowledged by the dead-letter topic.
             # A crash mid-batch replays the batch; observe() ignores repeated auth IDs.
             messages = consumer.consume(num_messages=BATCH, timeout=1.0)
             if messages:
-                store_batch(store, messages)
+                store_batch(store, messages, dead_letters=dead_letters)
                 consumer.commit(asynchronous=False)
     finally:
         consumer.close()

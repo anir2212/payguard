@@ -26,6 +26,7 @@ stream-down:
 
 topics:
 	docker compose --profile stream exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic payguard.authorization --partitions 6 --replication-factor 1
+	docker compose --profile stream exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic payguard.authorization.dlq --partitions 1 --replication-factor 1 --config retention.ms=-1
 
 outbox:
 	./gradlew runOutbox
