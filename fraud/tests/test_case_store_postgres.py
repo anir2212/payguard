@@ -27,7 +27,8 @@ def store() -> CaseStore:
     if "payguard_cases_it" not in DSN:
         pytest.fail("refusing to drop tables outside a payguard_cases_it database")
     with psycopg.connect(DSN, autocommit=True) as db:
-        db.execute("DROP TABLE IF EXISTS case_audit, case_reviews, cases, events")
+        db.execute("DROP TABLE IF EXISTS case_audit, case_reviews, cases, events, "
+                   "case_store_migrations")
     created = CaseStore(dsn=DSN)
     for index in range(2):
         created.observe({
@@ -82,7 +83,8 @@ def test_concurrent_first_opens_create_the_schema_once(store) -> None:
     import psycopg
 
     with psycopg.connect(DSN, autocommit=True) as db:
-        db.execute("DROP TABLE IF EXISTS case_audit, case_reviews, cases, events")
+        db.execute("DROP TABLE IF EXISTS case_audit, case_reviews, cases, events, "
+                   "case_store_migrations")
     barrier = threading.Barrier(4)
     errors: list[BaseException] = []
 
@@ -100,3 +102,19 @@ def test_concurrent_first_opens_create_the_schema_once(store) -> None:
         thread.join()
     assert errors == []
     assert CaseStore(dsn=DSN).list_cases() == []
+
+
+def test_old_raw_timestamps_are_rewritten_once_on_open(store: CaseStore) -> None:
+    import psycopg
+
+    with psycopg.connect(DSN, autocommit=True) as db:
+        db.execute("UPDATE events SET event_at='2026-10-11T08:00:01Z' WHERE auth_id='auth_1'")
+        db.execute("UPDATE cases SET created_at='2026-10-11T08:00:01Z' WHERE auth_id='auth_1'")
+        db.execute("DELETE FROM case_store_migrations")
+    CaseStore(dsn=DSN)
+    with psycopg.connect(DSN) as db:
+        assert db.execute("SELECT event_at FROM events WHERE auth_id='auth_1'").fetchone()[0] == (
+            "2026-10-11T08:00:01.000000Z")
+        assert db.execute("SELECT created_at FROM cases WHERE auth_id='auth_1'").fetchone()[0] == (
+            "2026-10-11T08:00:01.000000Z")
+        assert db.execute("SELECT count(*) FROM case_store_migrations").fetchone()[0] == 1

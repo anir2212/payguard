@@ -22,7 +22,7 @@ An authorization places a hold. A later capture posts a balanced transfer. The s
 
 The [measured results](RESULTS.md) give hardware, denominators, raw artifacts, and limitations. These checks do not establish live card-network capacity or real-world fraud accuracy.
 
-Case event timestamps are stored as fixed-width UTC when conversion is representable. At the extreme year boundaries, UTC conversion can overflow; the store retains the original timestamp and event instead, so those exceptional rows may not sort in true chronological order. Older rows were not rewritten.
+Case event timestamps are stored as fixed-width UTC. At the extreme year boundaries, where UTC conversion would overflow, the stored sort key is clamped to the earliest or latest fixed-width value (two such rows tie), and the original timestamp stays in the event payload. Rows written before this format are rewritten once, the first time a store is opened after the change; text that is not an ISO timestamp is kept as-is. Only a bad `date` query value on the settlement routes is reported as 400; any other date-parse failure is a server fault (500).
 
 ## Malformed events
 
@@ -32,7 +32,7 @@ An event that the feature or case consumer cannot parse or validate is written u
 - **Two consumers, two contracts.** Each dead-letters for itself, so an event bad for both appears twice. An event without `mcc` is rejected by the feature consumer but still stored by the case consumer.
 - **Operating it.** Compose's `kafka-init` and `make topics` create the topic with one partition and no time limit on retention (`retention.ms=-1`). It holds raw payloads, so limit who can read it. Nothing reads or replays it yet. To reprocess, fix the cause and publish the value and key again to `payguard.authorization`; both consumers read it, and both ignore authorization IDs they have already seen. A late replay enters the card's feature history out of order.
 - **Metrics.** Each consumer serves `payguard_dead_letter_records_total` and `payguard_dead_letter_write_failures_total` when `PAYGUARD_CONSUMER_METRICS_PORT` is set (9108 in Compose, not published to the host). Prometheus scrapes them when the packaged and `observe` profiles run together. The counts reset on restart, and a halting consumer exits at once, so its failure count may never be scraped: use the `HALT` log line and target health for that. No alert rule covers either counter.
-- **Not yet verified.** `fraud/tests/test_dead_letter.py` uses fake Kafka clients. No broker has received a dead-letter record, and topic creation, the metrics scrape and the restart behaviour have not been run.
+- **What is verified.** `fraud/tests/test_dead_letter.py` uses fake Kafka clients. The opt-in `fraud/tests/test_dead_letter_broker.py` (set `PAYGUARD_TEST_KAFKA_BROKERS`) runs `store_batch` against the single-node Compose Kafka on uniquely named test topics: a malformed record reaches the dead-letter topic with its headers and the offset is committed past it, and with the dead-letter topic missing the write fails, `DeadLetterError` halts the batch, nothing is committed and a restarted consumer in the same group receives the record again (23 December, local container). The packaged consumers' `main` loops, Compose's `kafka-init` topic creation and the metrics scrape have not been run against a broker.
 
 ## Run locally
 
@@ -51,4 +51,4 @@ The [OpenAPI contract](src/main/resources/openapi.yaml) describes the card and p
 
 ## What remains
 
-The next checks are lowering CPU per authorization and re-measuring with the load generator on a separate machine; a fresh-stack PostgreSQL case-store recheck after the failed 11 December outcomes; a broker test of the dead-letter path, and a reader, alert and replay tool for the dead-letter topic; an agreed audit-retention period in place of the seven-year placeholder; and settlement against an independent network-format file. The older October load figures used SQLite for cases. No real cards, customer data, network feed or production identity provider are used here.
+The next checks are lowering CPU per authorization and re-measuring with the load generator on a separate machine; a fresh-stack PostgreSQL case-store recheck after the failed 11 December outcomes; a reader, alert and replay tool for the dead-letter topic; an agreed audit-retention period in place of the seven-year placeholder; and settlement against an independent network-format file. The older October load figures used SQLite for cases. No real cards, customer data, network feed or production identity provider are used here.
