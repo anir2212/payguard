@@ -1,8 +1,8 @@
 # PayGuard measured results
 
-## Stored timestamp migration and narrower date errors, 23 December 2026 — local checks only
+## Stored timestamp migration, narrower date errors and dead-letter broker tests, 23 December 2026 — local checks only
 
-Correctness changes, no new load or broker measurement. `_sortable` now clamps the two year-boundary overflow cases to `0001-01-01T00:00:00.000000Z` and `9999-12-31T23:59:59.999999Z` instead of keeping raw text, so they sort before and after ordinary rows. Opening a store runs a one-time, recorded migration (`case_store_migrations`) that rewrites older `events.event_at` and `cases.created_at` values to the same fixed-width form. The Kotlin API no longer maps every `DateTimeParseException` to 400: only the settlement `date` query value is parsed as caller input (missing, blank or malformed gives 400), and any other date-parse failure stays a 500.
+Correctness changes and opt-in tests; no new load measurement. `_sortable` now clamps the two year-boundary overflow cases to `0001-01-01T00:00:00.000000Z` and `9999-12-31T23:59:59.999999Z` instead of keeping raw text, so they sort before and after ordinary rows. Opening a store runs a one-time, recorded migration (`case_store_migrations`) that rewrites older `events.event_at` and `cases.created_at` values to the same fixed-width form. The Kotlin API no longer maps every `DateTimeParseException` to 400: only the settlement `date` query value is parsed as caller input (missing, blank or malformed gives 400), and any other date-parse failure stays a 500.
 
 `uv run --no-sync ruff check src tests` passed. `pytest -q tests` without a database: 165 passed and 7 skipped before, 167 passed and 10 skipped after (one more opt-in PostgreSQL test and two opt-in broker tests). With a disposable PostgreSQL 16 container (`PAYGUARD_TEST_PG_DSN`), the `postgres` extra and the broker below (`PAYGUARD_TEST_KAFKA_BROKERS`): 174 passed, 3 skipped (model-artifact tests). `./gradlew test` on JDK 17 with Docker: 27 tests, 0 failures, 0 skipped, including the 17 Testcontainers `PaymentIntegrationTest` cases. Extreme timestamps that clamp to the same bound still tie.
 
