@@ -22,7 +22,7 @@ An authorization places a hold. A later capture posts a balanced transfer. The s
 
 The [measured results](RESULTS.md) give hardware, denominators, raw artifacts, and limitations. These checks do not establish live card-network capacity or real-world fraud accuracy.
 
-Case event timestamps are stored as fixed-width UTC when conversion is representable. At the extreme year boundaries, UTC conversion can overflow; the store retains the original timestamp and event instead, so those exceptional rows may not sort in true chronological order. Older rows were not rewritten.
+Case event timestamps are stored as fixed-width UTC. At the extreme year boundaries, where UTC conversion would overflow, the stored sort key is clamped to the earliest or latest fixed-width value (two such rows tie), and the original timestamp stays in the event payload. Rows written before this format are rewritten once, the first time a store is opened after the change; text that is not an ISO timestamp is kept as-is. Only a bad `date` query value on the settlement routes is reported as 400; any other date-parse failure is a server fault (500).
 
 ## Malformed events
 

@@ -89,20 +89,55 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="microseconds")
 
 
+# Clamp targets for instants outside what ``datetime`` can hold in UTC. Every such
+# instant is earlier (or later) than every representable one, so text order holds.
+EARLIEST_SORTABLE = "0001-01-01T00:00:00.000000Z"
+LATEST_SORTABLE = "9999-12-31T23:59:59.999999Z"
+TIMESTAMP_MIGRATION = "sortable_timestamps_v1"
+
+
 def _sortable(timestamp: str) -> str:
     """Fixed-width UTC, so the text comparisons in SQL order events by instant.
 
     Java's ``Instant.toString`` writes 0, 3, 6 or 9 fraction digits, and
-    ``...00Z`` sorts after ``...00.5Z``. Invalid text and values whose UTC
-    conversion overflows are kept as-is; those exceptional rows may not sort
-    chronologically. Older rows are not rewritten.
+    ``...00Z`` sorts after ``...00.5Z``. An offset that pushes a valid value
+    past year 1 or year 9999 in UTC is clamped to the earliest or latest
+    sortable value, so it still sorts before or after every other row; two
+    such values tie. The original text stays in the stored payload. Text that
+    is not an ISO timestamp is kept as-is and may not sort chronologically.
     """
     try:
         at = datetime.fromisoformat(timestamp)
-        at = at.replace(tzinfo=UTC) if at.tzinfo is None else at.astimezone(UTC)
-    except (ValueError, OverflowError):
+    except ValueError:
         return timestamp
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=UTC)
+    try:
+        at = at.astimezone(UTC)
+    except (ValueError, OverflowError):
+        return EARLIEST_SORTABLE if at.year == 1 else LATEST_SORTABLE
     return at.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def _normalize_stored_timestamps(db: _Session) -> int:
+    """Rewrite event and case times stored before ``_sortable`` existed. Runs once per store."""
+    db.execute("""CREATE TABLE IF NOT EXISTS case_store_migrations (
+        name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)""")
+    if db.execute("SELECT 1 FROM case_store_migrations WHERE name=?",
+                  (TIMESTAMP_MIGRATION,)).fetchone():
+        return 0
+    changed = 0
+    for table, key, column in (("events", "auth_id", "event_at"),
+                               ("cases", "case_id", "created_at")):
+        rows = db.execute(f"SELECT {key} AS k, {column} AS v FROM {table}").fetchall()
+        for row in rows:
+            fixed = _sortable(row["v"])
+            if fixed != row["v"]:
+                db.execute(f"UPDATE {table} SET {column}=? WHERE {key}=?", (fixed, row["k"]))
+                changed += 1
+    db.execute("""INSERT INTO case_store_migrations (name, applied_at) VALUES (?,?)
+        ON CONFLICT (name) DO NOTHING""", (TIMESTAMP_MIGRATION, _now()))
+    return changed
 
 
 class CaseStore:
@@ -128,6 +163,7 @@ class CaseStore:
             else:
                 for column in ADDED_CASE_COLUMNS:
                     db.execute(f"ALTER TABLE cases ADD COLUMN IF NOT EXISTS {column} TEXT")
+            _normalize_stored_timestamps(db)
 
     @classmethod
     def from_env(cls) -> CaseStore:

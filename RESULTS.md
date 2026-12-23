@@ -1,5 +1,11 @@
 # PayGuard measured results
 
+## Stored timestamp migration and narrower date errors, 23 December 2026 — local checks only
+
+Correctness changes, no new load or broker measurement. `_sortable` now clamps the two year-boundary overflow cases to `0001-01-01T00:00:00.000000Z` and `9999-12-31T23:59:59.999999Z` instead of keeping raw text, so they sort before and after ordinary rows. Opening a store runs a one-time, recorded migration (`case_store_migrations`) that rewrites older `events.event_at` and `cases.created_at` values to the same fixed-width form. The Kotlin API no longer maps every `DateTimeParseException` to 400: only the settlement `date` query value is parsed as caller input (missing, blank or malformed gives 400), and any other date-parse failure stays a 500.
+
+`uv run --no-sync ruff check src tests` passed. `pytest -q tests` without a database: 165 passed and 7 skipped before, 167 passed and 8 skipped after (one more opt-in PostgreSQL test). With a disposable PostgreSQL 16 container (`PAYGUARD_TEST_PG_DSN`) and the `postgres` extra: 172 passed, 3 skipped (model-artifact tests). `./gradlew test` on JDK 17 with Docker: 27 tests, 0 failures, 0 skipped, including the 17 Testcontainers `PaymentIntegrationTest` cases. Extreme timestamps that clamp to the same bound still tie.
+
 ## Case timestamp boundary guard, 17 December 2026 — local SQLite probe
 
 Two valid ISO timestamps at the edges of Python's year range can overflow when converted to UTC. `_sortable` now catches that overflow and keeps the original timestamp, so `CaseStore.observe` can still record the event and `get_card_history` can retrieve it. A direct Python 3.13 SQLite probe exercised both `0001-01-01T00:00:00+14:00` and `9999-12-31T23:59:59-12:00`; `py_compile` passed. The new parametrized pytest regression is included in this PR; its check status is reported on the PR. This was not a broker or PostgreSQL check. Those exceptional values remain raw text and may not sort in true chronological order; ordinary representable timestamps still use fixed-width UTC.

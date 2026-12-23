@@ -42,6 +42,19 @@ import java.time.format.DateTimeParseException
 @Serializable
 data class ErrorResponse(val error: String)
 
+/**
+ * Parses a caller-supplied `date` query value. Only this caller input becomes a 400;
+ * a date-parse failure anywhere else is a server fault and stays a 500.
+ */
+fun parseQueryDate(raw: String?): LocalDate {
+    require(!raw.isNullOrBlank()) { "date must be YYYY-MM-DD" }
+    return try {
+        LocalDate.parse(raw)
+    } catch (invalid: DateTimeParseException) {
+        throw IllegalArgumentException("date must be YYYY-MM-DD", invalid)
+    }
+}
+
 /** Content negotiation and error mapping: a request the caller got wrong is never reported as a 500. */
 fun Application.payGuardHttp() {
     val appLog = environment.log
@@ -56,9 +69,6 @@ fun Application.payGuardHttp() {
         }
         exception<ContentTransformationException> { call, _ ->
             call.respond(HttpStatusCode.UnsupportedMediaType, ErrorResponse("request body must be JSON"))
-        }
-        exception<DateTimeParseException> { call, _ ->
-            call.respond(HttpStatusCode.BadRequest, ErrorResponse("date must be YYYY-MM-DD"))
         }
         exception<Exception> { call, cause ->
             appLog.error("request failed", cause)
@@ -124,16 +134,16 @@ fun Application.payGuardModule(database: Database = Database()) {
                 call.respond(withContext(Dispatchers.IO) { payments.refund(request) })
             }
             get("/settlements/sample") {
-                val date = LocalDate.parse(requireNotNull(call.request.queryParameters["date"]))
+                val date = parseQueryDate(call.request.queryParameters["date"])
                 call.respondText(withContext(Dispatchers.IO) { settlements.sample(date) },
                     ContentType.parse("text/csv"))
             }
             get("/settlements/integrity") {
-                val date = LocalDate.parse(requireNotNull(call.request.queryParameters["date"]))
+                val date = parseQueryDate(call.request.queryParameters["date"])
                 call.respond(withContext(Dispatchers.IO) { settlements.journalIntegrity(date) })
             }
             post("/settlements/reconcile") {
-                val date = LocalDate.parse(requireNotNull(call.request.queryParameters["date"]))
+                val date = parseQueryDate(call.request.queryParameters["date"])
                 val csv = call.receiveText()
                 call.respond(withContext(Dispatchers.IO) { settlements.reconcile(date, csv) })
             }
