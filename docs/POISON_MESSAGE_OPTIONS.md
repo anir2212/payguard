@@ -91,7 +91,7 @@ the bug as a feature.
 
 ## Status
 
-**Decided and implemented, 17 December 2026. Not yet run against a broker.**
+**Decided and implemented, 17 December 2026. Checked on a real broker, 24 December 2026.**
 
 The owner chose B with a halt as its only fallback: a non-retryable parse or validation failure is
 written to the durable topic `payguard.authorization.dlq`, and if that write fails, processing halts with
@@ -108,7 +108,9 @@ Still open:
   second one with the topic missing that shows it halting with the offset unchanged.~~ Added 23 December
   as the opt-in `fraud/tests/test_dead_letter_broker.py`; both passed against the single-node Compose
   Kafka 3.9.1 with auto-creation disabled. They drive `store_batch` and the commit directly, not the
-  packaged `main` loops.
+  packaged `main` loops. On 24 December the packaged consumers were checked too, under
+  [their own frozen protocol](DLQ_BROKER_CHECK_PROTOCOL.md): both passed on one Kafka broker, with recovery
+  once the topic was recreated. See [RESULTS.md](../RESULTS.md).
 - Someone or something that reads the topic, an alert on it, a replay tool, and an agreed retention
   period. It keeps records without a time limit for now.
 - Events that parse but that the store rejects still halt the consumer, as before.
