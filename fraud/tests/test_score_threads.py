@@ -33,5 +33,7 @@ def test_single_thread_scores_equal_default_scores() -> None:
     assert capped.session.get_session_options().intra_op_num_threads == 1
     for index in range(6):
         a, b = default.score(request(index)), capped.score(request(index))
-        assert a["score"] == pytest.approx(b["score"], abs=1e-9)
+        # The ONNX model runs in float32 and sums trees in a thread-dependent order,
+        # so scores agree to float32 precision, not bit for bit (1.4e-7 apart on 4 cores).
+        assert a["score"] == pytest.approx(b["score"], abs=1e-6)
         assert (a["wouldDecline"], a["reasonCodes"]) == (b["wouldDecline"], b["reasonCodes"])
