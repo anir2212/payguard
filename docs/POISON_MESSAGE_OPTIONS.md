@@ -111,4 +111,8 @@ Still open:
   packaged `main` loops.
 - Someone or something that reads the topic, an alert on it, a replay tool, and an agreed retention
   period. It keeps records without a time limit for now.
-- Events that parse but that the store rejects still halt the consumer, as before.
+- ~~Events that parse but that the store rejects still halt the consumer, as before.~~ Since 27 December
+  an event whose content the store refuses (unencodable text, a NUL character, or SQLSTATE class 22 or
+  54 from PostgreSQL) is dead-lettered under the same rule, halting if that write fails. Connection,
+  disk and other store errors still halt. Checked with SQLite and one local PostgreSQL 16 container in
+  `fraud/tests/test_store_rejections.py`; not run against a broker.

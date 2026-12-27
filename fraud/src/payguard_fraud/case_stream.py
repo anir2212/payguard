@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import sys
 import time
 from collections.abc import Callable
@@ -15,6 +16,7 @@ from payguard_fraud.dead_letter import (
     DeadLetterWriter,
     parse_or_dead_letter,
     start_metrics_from_env,
+    store_or_dead_letter,
 )
 
 BATCH = 500
@@ -23,6 +25,12 @@ BATCH = 500
 # are resolved by retrying the transaction: 40001 serialization_failure and
 # 40P01 deadlock_detected. They are not faults in this consumer.
 RETRYABLE_SQLSTATES = frozenset({"40001", "40P01"})
+
+# SQLSTATE classes the store returns for a value it will never accept, however often
+# the batch is retried: 22 data_exception and 54 program_limit_exceeded (an indexed
+# text column longer than an index row can hold). Disk, connection and permission
+# errors (53, 08, 42, ...) are not the record's fault and still halt.
+REJECTED_SQLSTATE_CLASSES = frozenset({"22", "54"})
 
 
 def _attempts() -> int:
@@ -42,6 +50,22 @@ def is_retryable(exc: BaseException) -> bool:
     if getattr(exc, "sqlstate", None) in RETRYABLE_SQLSTATES:
         return True
     return "database is locked" in str(exc).lower()
+
+
+def is_record_rejection(exc: BaseException) -> bool:
+    """True when the store refused this record's content, so a retry cannot succeed.
+
+    Covers text the driver cannot encode (a lone surrogate from a ``\\ud800`` escape),
+    psycopg's client-side refusal of a NUL character, which has no SQLSTATE, and the
+    SQLSTATE classes above.
+    """
+    if isinstance(exc, (UnicodeEncodeError, sqlite3.DataError)):
+        return True
+    sqlstate = getattr(exc, "sqlstate", None)
+    if sqlstate:
+        return sqlstate[:2] in REJECTED_SQLSTATE_CLASSES
+    psycopg = sys.modules.get("psycopg")  # Imported only by a PostgreSQL store.
+    return psycopg is not None and isinstance(exc, psycopg.DataError)
 
 
 def parse_event(value: bytes) -> dict:
@@ -71,9 +95,10 @@ def store_batch(store: CaseStore, messages: list,
     error, or a retryable one that outlives the attempt budget, is raised to the
     caller so the batch is never committed.
 
-    A message that fails to parse or validate is written to the dead-letter topic
-    instead, once per batch however many attempts follow. If that write fails,
-    ``DeadLetterError`` is raised and, again, nothing is committed.
+    A message that fails to parse or validate, or whose content the store rejects
+    (``is_record_rejection``), is written to the dead-letter topic instead, once per
+    batch however many attempts follow. If that write fails, ``DeadLetterError`` is
+    raised and, again, nothing is committed.
     """
     attempts = _attempts()
     backoff = _backoff_seconds()
@@ -87,10 +112,9 @@ def store_batch(store: CaseStore, messages: list,
                 if index in dead_lettered:
                     continue
                 payload = parse_or_dead_letter(message, parse_event, dead_letters)
-                if payload is None:
+                if payload is None or not store_or_dead_letter(
+                        message, store.observe, payload, dead_letters, is_record_rejection):
                     dead_lettered.add(index)
-                else:
-                    store.observe(payload)
             if attempt > 1:
                 # Observability only: confirms a retryable conflict was actually
                 # retried and the batch still committed. Does not affect storage,

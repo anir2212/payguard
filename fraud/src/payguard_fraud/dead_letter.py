@@ -1,6 +1,8 @@
 """Route a record that can never be processed to a dead-letter topic, or halt.
 
-Only parse and validation failures come here. Store and broker errors are not the
+Parse and validation failures come here, and so do store rejections that the record
+itself causes, as each consumer's ``rejected`` test decides (text that cannot be
+encoded, or a value the database refuses). Other store and broker errors are not the
 record's fault and are left to the caller. The caller commits its offsets after
 ``write`` returns, which happens only once the broker has acknowledged the record.
 If it cannot be written, ``DeadLetterError`` stops the consumer with the offset
@@ -109,6 +111,27 @@ def parse_or_dead_letter[T](message: Any, parse: Callable[[bytes], T],
     # error and print the payload.
     writer.write(message, error_class)
     return None
+
+
+def store_or_dead_letter[T](message: Any, store: Callable[[T], object], item: T,
+                           writer: DeadLetterWriter,
+                           rejected: Callable[[BaseException], bool]) -> bool:
+    """True once ``store(item)`` succeeds, False once the record it rejected is dead-lettered.
+
+    ``rejected`` must be True only for errors the record's own content causes, which
+    retrying can never fix. Every other error propagates, so the batch is not committed.
+    """
+    try:
+        store(item)
+        return True
+    except BaseException as exc:
+        if not rejected(exc):
+            raise
+        error_class = exc.__class__.__name__
+    # Outside the except block, as in parse_or_dead_letter: a store error can quote
+    # the rejected value.
+    writer.write(message, error_class)
+    return False
 
 
 def serve_metrics(writer: DeadLetterWriter, port: int,

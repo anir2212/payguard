@@ -12,6 +12,7 @@ from payguard_fraud.dead_letter import (
     DeadLetterWriter,
     parse_or_dead_letter,
     start_metrics_from_env,
+    store_or_dead_letter,
 )
 from payguard_fraud.score_api import FeatureStore, ScoreRequest, to_event
 
@@ -21,6 +22,11 @@ BATCH = 500
 def parse_request(value: bytes) -> ScoreRequest:
     payload = json.loads(value)
     return ScoreRequest.model_validate(payload["request"] | {"timestamp": payload["timestamp"]})
+
+
+def is_record_rejection(exc: BaseException) -> bool:
+    """True when Redis's client cannot encode the record's text (a lone surrogate)."""
+    return isinstance(exc, UnicodeEncodeError)
 
 
 def main() -> None:
@@ -47,7 +53,8 @@ def main() -> None:
                     raise RuntimeError(str(message.error()))
                 request = parse_or_dead_letter(message, parse_request, dead_letters)
                 if request is not None:
-                    store.observe(to_event(request))
+                    store_or_dead_letter(message, store.observe, to_event(request),
+                                         dead_letters, is_record_rejection)
             if messages:
                 consumer.commit(asynchronous=False)
     finally:
