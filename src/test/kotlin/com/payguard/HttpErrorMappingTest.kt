@@ -25,7 +25,9 @@ class HttpErrorMappingTest {
             payGuardHttp()
             routing {
                 post("/body") { call.respond(call.receive<ChangeStateRequest>()) }
-                get("/date") { call.respond(LocalDate.parse(call.request.queryParameters["date"]!!).toString()) }
+                get("/date") { call.respond(parseQueryDate(call.request.queryParameters["date"]).toString()) }
+                // A parse failure that is not about caller input must not be reported as a 400.
+                get("/internal-date") { call.respond(LocalDate.parse("not-a-stored-date").toString()) }
             }
         }.start()
         private val base = "http://127.0.0.1:" + runBlocking { server.engine.resolvedConnectors().first().port }
@@ -52,5 +54,19 @@ class HttpErrorMappingTest {
         assertEquals(400, post("application/json", "{}"))
         assertEquals(415, post("text/xml", "<x/>"))
         assertEquals(400, status(HttpRequest.newBuilder(URI("$base/date?date=nope"))))
+        assertEquals(400, status(HttpRequest.newBuilder(URI("$base/date"))))
+        assertEquals(400, status(HttpRequest.newBuilder(URI("$base/date?date="))))
+    }
+
+    @Test
+    fun validQueryDateIsAccepted() {
+        val response = client.send(HttpRequest.newBuilder(URI("$base/date?date=2026-12-23")).build(),
+            HttpResponse.BodyHandlers.ofString())
+        assertEquals(200, response.statusCode())
+    }
+
+    @Test
+    fun internalDateParseFailureIsAServerFault() {
+        assertEquals(500, status(HttpRequest.newBuilder(URI("$base/internal-date"))))
     }
 }

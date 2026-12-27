@@ -25,14 +25,26 @@ data class FxRate(val numerator: Long, val denominator: Long) {
 
     fun convert(amount: MoneyMinor, target: String): MoneyMinor {
         amount.requirePositive()
-        val product = BigInteger.valueOf(amount.minor).multiply(BigInteger.valueOf(numerator))
-        val divisor = BigInteger.valueOf(denominator)
-        val quotient = product.divide(divisor)
-        val remainder = product.remainder(divisor)
-        val doubled = remainder.multiply(BigInteger.TWO)
-        val rounded = if (doubled > divisor || (doubled == divisor && quotient.testBit(0))) {
-            quotient + BigInteger.ONE
-        } else quotient
-        return MoneyMinor(rounded.longValueExact(), target).requirePositive()
+        return MoneyMinor(divideHalfEven(amount.minor, numerator, denominator), target).requirePositive()
     }
+}
+
+/**
+ * The part of [total] that [part] out of [whole] carries, rounded half to even. Applied to running
+ * totals, the shares of successive partial operations add up to exactly [total].
+ */
+fun prorateHalfEven(total: Long, part: Long, whole: Long): Long {
+    require(total >= 0 && part in 0..whole && whole > 0)
+    return divideHalfEven(total, part, whole)
+}
+
+private fun divideHalfEven(value: Long, multiplier: Long, divisor: Long): Long {
+    val product = BigInteger.valueOf(value).multiply(BigInteger.valueOf(multiplier))
+    val bigDivisor = BigInteger.valueOf(divisor)
+    val quotient = product.divide(bigDivisor)
+    val doubled = product.remainder(bigDivisor).multiply(BigInteger.TWO)
+    val rounded = if (doubled > bigDivisor || (doubled == bigDivisor && quotient.testBit(0))) {
+        quotient + BigInteger.ONE
+    } else quotient
+    return rounded.longValueExact()
 }

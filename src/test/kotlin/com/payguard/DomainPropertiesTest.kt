@@ -11,6 +11,7 @@ import com.payguard.domain.AuthorizeRequest
 import com.payguard.domain.CaptureRequest
 import com.payguard.domain.RefundRequest
 import com.payguard.domain.SpendControls
+import com.payguard.domain.prorateHalfEven
 import net.jqwik.api.Arbitraries
 import net.jqwik.api.Arbitrary
 import net.jqwik.api.ForAll
@@ -30,6 +31,26 @@ class DomainPropertiesTest {
         assertEquals("SGD", converted.currency)
         assert(converted.minor > 0L)
         assert(kotlin.math.abs(converted.minor * 100 - minor * 135) <= 50L)
+    }
+
+    @Property(tries = 200)
+    fun runningTotalSharesAddUpToTheBilledTotal(
+        @ForAll("positive") total: Long,
+        @ForAll("positive") whole: Long,
+        @ForAll seed: Long,
+    ) {
+        val random = kotlin.random.Random(seed)
+        var done = 0L
+        var billed = 0L
+        while (done < whole) {
+            done = minOf(whole, done + random.nextLong(1, maxOf(2L, whole / 3)))
+            val share = prorateHalfEven(total, done, whole) - billed
+            assert(share >= 0L)
+            billed += share
+        }
+        assertEquals(total, billed)
+        assertEquals(2L, prorateHalfEven(5, 1, 2), "half to even")
+        assertEquals(4L, prorateHalfEven(7, 1, 2), "half to even")
     }
 
     @Property(tries = 250)

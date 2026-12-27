@@ -104,8 +104,15 @@ The code is `fraud/src/payguard_fraud/dead_letter.py`, used by both consumers, a
 
 Still open:
 
-- A broker test that publishes an unparseable message and shows the consumer making progress, and a
-  second one with the topic missing that shows it halting with the offset unchanged.
+- ~~A broker test that publishes an unparseable message and shows the consumer making progress, and a
+  second one with the topic missing that shows it halting with the offset unchanged.~~ Added 23 December
+  as the opt-in `fraud/tests/test_dead_letter_broker.py`; both passed against the single-node Compose
+  Kafka 3.9.1 with auto-creation disabled. They drive `store_batch` and the commit directly, not the
+  packaged `main` loops.
 - Someone or something that reads the topic, an alert on it, a replay tool, and an agreed retention
   period. It keeps records without a time limit for now.
-- Events that parse but that the store rejects still halt the consumer, as before.
+- ~~Events that parse but that the store rejects still halt the consumer, as before.~~ Since 27 December
+  an event whose content the store refuses (unencodable text, a NUL character, or SQLSTATE class 22 or
+  54 from PostgreSQL) is dead-lettered under the same rule, halting if that write fails. Connection,
+  disk and other store errors still halt. Checked with SQLite and one local PostgreSQL 16 container in
+  `fraud/tests/test_store_rejections.py`; not run against a broker.
