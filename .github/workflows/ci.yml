@@ -29,6 +29,40 @@ jobs:
         working-directory: fraud
       - run: uv run --no-sync pytest -q tests
         working-directory: fraud
+  python-services:
+    # Runs the opt-in tests that the python job skips: PostgreSQL case store and
+    # store rejections, the Kafka dead-letter path, and scoring with trained artifacts.
+    runs-on: ubuntu-latest
+    env:
+      PAYGUARD_TEST_PG_DSN: postgresql://postgres:ci@127.0.0.1:15432/payguard_cases_it
+      PAYGUARD_TEST_KAFKA_BROKERS: 127.0.0.1:19094
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          python-version: '3.12'
+      - name: Start PostgreSQL and the Compose Kafka broker
+        run: |
+          docker run -d --name pg -e POSTGRES_PASSWORD=ci -e POSTGRES_DB=payguard_cases_it \
+            -p 127.0.0.1:15432:5432 postgres:16
+          docker compose --profile stream up -d kafka
+      - run: uv sync --locked --extra serve --extra export --extra agent --extra test --extra postgres
+        working-directory: fraud
+      - name: Train and export the local model artifacts
+        run: |
+          uv run --no-sync python -m payguard_fraud.train --output artifacts
+          uv run --no-sync python -m payguard_fraud.export_onnx --artifacts artifacts
+        working-directory: fraud
+      - name: Wait for both services
+        run: |
+          for i in $(seq 1 60); do docker exec pg pg_isready -U postgres -q && break; sleep 2; done
+          for i in $(seq 1 60); do
+            docker compose --profile stream exec -T kafka /opt/kafka/bin/kafka-topics.sh \
+              --bootstrap-server kafka:9092 --list >/dev/null 2>&1 && break
+            sleep 2
+          done
+      - run: uv run --no-sync pytest -q -rs tests
+        working-directory: fraud
   frontend:
     runs-on: ubuntu-latest
     steps:
