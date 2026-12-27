@@ -507,6 +507,42 @@ class PaymentIntegrationTest {
         assertEquals(650L, item.postedMinor)
     }
 
+    private fun billed(table: String, column: String, id: String): List<Long> = database.transaction { connection ->
+        connection.prepareStatement("SELECT billing_minor FROM $table WHERE $column=? ORDER BY billing_minor").use {
+            it.setString(1, id)
+            it.executeQuery().use { result -> buildList { while (result.next()) add(result.getLong(1)) } }
+        }
+    }
+
+    @Test
+    fun partialForeignCapturesBillTheAuthorizationTotalAndLetTheLastOneThrough() {
+        // USD 0.20 at 1.35 bills SGD 0.27. Rounding each 2-cent capture alone (2.7 -> 3) billed
+        // the whole 27 after nine captures and refused the tenth as a zero-cent capture.
+        val card = activeCard()
+        val auth = "auth_${UUID.randomUUID()}"
+        val authorized = payments.authorize(AuthorizeRequest(auth, card, "shop", "5411", "US", "USD", 20,
+            idempotencyKey = key()))
+        assertEquals(27L, authorized.amountMinor)
+        repeat(9) { payments.capture(CaptureRequest("cap_${UUID.randomUUID()}", auth, 2, key())) }
+        assertEquals(24L, billed("captures", "auth_id", auth).sum(), "18 cents at 1.35 is 24.3")
+        assertEquals("CAPTURED", payments.capture(CaptureRequest("cap_${UUID.randomUUID()}", auth, 2, key())).status)
+        assertEquals(27L, billed("captures", "auth_id", auth).sum())
+        assertEquals("CLOSED", payments.transactions(card).single { it.id == auth }.status)
+        assertEquals(50_000L - 27L, cards.card(card).availableMinor)
+    }
+
+    @Test
+    fun partialRefundsOfAForeignCaptureReturnExactlyWhatWasBilled() {
+        val card = activeCard()
+        val auth = "auth_${UUID.randomUUID()}"
+        payments.authorize(AuthorizeRequest(auth, card, "shop", "5411", "US", "USD", 20, idempotencyKey = key()))
+        val capture = "cap_${UUID.randomUUID()}"
+        assertEquals(27L, payments.capture(CaptureRequest(capture, auth, 20, key())).amountMinor)
+        repeat(10) { payments.refund(RefundRequest("ref_${UUID.randomUUID()}", capture, 2, key())) }
+        assertEquals(27L, billed("refunds", "capture_id", capture).sum())
+        assertEquals(50_000L, cards.card(card).availableMinor)
+    }
+
     @Test
     fun companyLimitSerializesAcrossDifferentCards() {
         val company = "company_${UUID.randomUUID()}"

@@ -12,6 +12,7 @@ import com.payguard.domain.MoneyMinor
 import com.payguard.domain.OperationResult
 import com.payguard.domain.RefundRequest
 import com.payguard.domain.ReverseRequest
+import com.payguard.domain.prorateHalfEven
 import com.payguard.domain.SpendControls
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -177,8 +178,11 @@ class PaymentService(
             val auth = authRow(connection, request.authId)
             require(auth.status == "OPEN" && request.amountMinor <= auth.amount - auth.capturedAmount) { "invalid capture" }
             val final = request.amountMinor == auth.amount - auth.capturedAmount
+            // Convert the running total, not this capture alone, so partial captures add up to the
+            // authorization's billing amount instead of each one rounding up on its own.
             val billing = if (final) auth.billing - auth.capturedBilling else
-                auth.fx.convert(MoneyMinor(request.amountMinor, auth.currency), auth.billingCurrency).minor
+                auth.fx.convert(MoneyMinor(auth.capturedAmount + request.amountMinor, auth.currency),
+                    auth.billingCurrency).minor - auth.capturedBilling
             require(billing > 0 && billing <= auth.billing - auth.capturedBilling)
             Ledger.post(connection, "capture", request.captureId, auth.billingCurrency, listOf(
                 "card:${auth.cardId}:funding" to -billing,
@@ -246,9 +250,11 @@ class PaymentService(
             val capturedBilling = capture[2].toLong()
             require(request.amountMinor <= capturedOriginal - refunded.first) { "refund exceeds captured amount" }
             val final = request.amountMinor == capturedOriginal - refunded.first
+            // A share of what this capture billed, taken on the running refund total, so partial
+            // refunds return exactly the capture's billing amount and never more.
             val billing = if (final) capturedBilling - refunded.second else
-                FxRate(capture[7].toLong(), capture[8].toLong())
-                    .convert(MoneyMinor(request.amountMinor, capture[5].trim()), capture[6].trim()).minor
+                prorateHalfEven(capturedBilling, refunded.first + request.amountMinor, capturedOriginal) -
+                    refunded.second
             require(billing > 0 && billing <= capturedBilling - refunded.second)
             Ledger.post(connection, "refund", request.refundId, capture[6].trim(), listOf(
                 "card:${capture[3]}:funding" to billing,
