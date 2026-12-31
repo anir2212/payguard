@@ -1,5 +1,27 @@
 # PayGuard measured results
 
+## Dead-letter path on a real Kafka broker, 24 December 2026 — first scored run passed
+
+The [protocol](docs/DLQ_BROKER_CHECK_PROTOCOL.md) was committed **alone** in the private source repository at `06d973e` (SHA-256 `d18b4644375aeb5d81cbf79b3025cc237bd851637a41753d63b55781e8069a99`) before the checker existed. The checker and its 10 unit tests were committed there at `154728a` before any broker run (in this public repository all three arrive in one commit), and the scored run ran from that commit with a clean tracked tree. Evidence: [`bench/dlq_broker/first_2026-12-24.json`](bench/dlq_broker/first_2026-12-24.json). This was the first and only scored run: **pass, D1–D7 all held**. The same author wrote the code, the protocol and the checker.
+
+The real `feature_stream` and `case_stream` consumers ran from the `payguard-score:local` image against Kafka 3.9.1, Redis and PostgreSQL in a disposable Compose project (`p09dlq`, fresh volumes, removed afterwards). All records used one key, so they landed on one partition (partition 3, offsets 0–5).
+
+| Criterion | Measured |
+|---|---|
+| D1 topic created by the stack | `kafka-init` exited 0; the broker reported `payguard.authorization.dlq` with 1 partition and `retention.ms=-1` |
+| D2 every malformed record copied | 4 records: the non-JSON record and the invalid JSON record, each copied once by each consumer. Values and keys byte-equal; headers named the original topic, partition and offset. Error classes: `JSONDecodeError` for both on the first; `ValidationError` (feature consumer) and `KeyError` (case consumer) on the second |
+| D3 both moved on | Both groups committed past the valid event after it in 2.7 s; the case store held both valid events and no malformed one |
+| D4 counters | Each consumer's endpoint, scraped directly, reported `payguard_dead_letter_records_total` 2 and `payguard_dead_letter_write_failures_total` 0 |
+| D5 halt without commit | With the topic deleted, both consumers logged `HALT` naming offset 4 with `_MSG_TIMED_OUT`, restarted 4 times each in 62.6 s, and both groups' committed offsets stayed at exactly 4. The valid event behind it was not stored |
+| D6 recovery | 4.4 s after the topic was recreated with `make topics`'s command, each consumer had copied the record once, both groups had committed past the next valid event, and the case store held it. No duplicate copy occurred in this run |
+| D7 no payload or key in logs | No sentinel from any malformed payload or from the key appeared in either consumer's log |
+
+This complements the 23 December opt-in tests below, which drive `store_batch` and the commit directly: here the packaged consumers' own `main` loops, Compose's `kafka-init` and the restart policy ran. The protocol's background says no broker had yet received a dead-letter record; it was written in the source repository without knowledge of those tests, which had already sent one to a test topic. The protocol is left unchanged because it is frozen.
+
+**What this establishes.** On one broker, the dead-letter write is acknowledged before the commit, the copy keeps the original bytes and position, a missing topic halts each consumer without committing or skipping, and Compose's restart policy brings it back to finish once the topic exists.
+
+**Limits.** Replication factor 1, so `acks=all` meant one replica. A handful of records, no load. The halt was caused by deleting the topic, which is one way for the write to fail; a slow or partitioned broker was not tested. The counters were read from each consumer's endpoint, not through a Prometheus server, and no alert rule exists. The topic still has no reader or replay tool. Store errors are not dead-lettered by design and were not exercised.
+
 ## Stored timestamp migration, narrower date errors and dead-letter broker tests, 23 December 2026 — local checks only
 
 Correctness changes and opt-in tests; no new load measurement. `_sortable` now clamps the two year-boundary overflow cases to `0001-01-01T00:00:00.000000Z` and `9999-12-31T23:59:59.999999Z` instead of keeping raw text, so they sort before and after ordinary rows. Opening a store runs a one-time, recorded migration (`case_store_migrations`) that rewrites older `events.event_at` and `cases.created_at` values to the same fixed-width form. The Kotlin API no longer maps every `DateTimeParseException` to 400: only the settlement `date` query value is parsed as caller input (missing, blank or malformed gives 400), and any other date-parse failure stays a 500.
@@ -17,6 +39,8 @@ Two valid ISO timestamps at the edges of Python's year range can overflow when c
 `pytest tests` with a throwaway PostgreSQL 14: 169 passed before, 170 after; Ruff passed. Kotlin `HttpErrorMappingTest`, `DomainPropertiesTest`, `IdempotencyHashTest` and `SettlementFixtureTest`: 8 passed. The Testcontainers `PaymentIntegrationTest` needs Docker and was not run. Against the built API on the same throwaway database, malformed JSON, missing fields, a bad date and a non-JSON content type returned 500 before and 400, 400, 400 and 415 after.
 
 ## Dead-letter handling for malformed events, 17 December 2026 — unit tests only, not broker-verified
+
+**Superseded in part, 23–24 December 2026:** the broker points listed as unverified below were checked on a real broker, first by the 23 December opt-in tests and then by the 24 December packaged-consumer check, which [passed](#dead-letter-path-on-a-real-kafka-broker-24-december-2026--first-scored-run-passed). This section is kept as written on 17 December.
 
 The owner decided the open question from the 11 December finding below: a malformed event goes to a durable dead-letter topic, and a failed dead-letter write halts processing. Both consumers now do this (`fraud/src/payguard_fraud/dead_letter.py`, commit `288f111`).
 

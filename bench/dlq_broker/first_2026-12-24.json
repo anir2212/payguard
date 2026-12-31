@@ -1,0 +1,280 @@
+{
+  "protocol": "docs/DLQ_BROKER_CHECK_PROTOCOL.md",
+  "protocol_sha256": "d18b4644375aeb5d81cbf79b3025cc237bd851637a41753d63b55781e8069a99",
+  "project_commit": "154728a12901ab3f98b2bce6604c6e44a0069051",
+  "tree_clean_except_untracked": true,
+  "started_at": "2026-12-24T07:59:33+00:00",
+  "free_disk_gib_start": 66.14,
+  "criteria": {
+    "D1": {
+      "holds": true,
+      "kafka_init_exit": "0",
+      "topic": {
+        "topics": [
+          "__consumer_offsets",
+          "payguard.authorization",
+          "payguard.authorization.dlq"
+        ],
+        "dlq_partitions": 1,
+        "dlq_retention_ms": "-1"
+      }
+    },
+    "D2": {
+      "holds": true,
+      "m1_copies": {
+        "feature_stream": 1,
+        "case_stream": 1
+      },
+      "m2_copies": {
+        "feature_stream": 1,
+        "case_stream": 1
+      },
+      "records_in_topic": 4,
+      "same_partition": true
+    },
+    "D3": {
+      "holds": true,
+      "moved_past_v2_within_90s": true,
+      "waited_s": 2.7,
+      "stored_auth_ids": [
+        "dlq-v1",
+        "dlq-v2"
+      ]
+    },
+    "D4": {
+      "holds": true,
+      "metrics": {
+        "feature_stream": {
+          "payguard_dead_letter_records_total": 2.0,
+          "payguard_dead_letter_write_failures_total": 0.0
+        },
+        "case_stream": {
+          "payguard_dead_letter_records_total": 2.0,
+          "payguard_dead_letter_write_failures_total": 0.0
+        }
+      }
+    },
+    "D5": {
+      "holds": true,
+      "halt_logged": {
+        "feature_stream": true,
+        "case_stream": true
+      },
+      "restarts_before": {
+        "feature_stream": 0,
+        "case_stream": 0
+      },
+      "restarts_after": {
+        "feature_stream": 4,
+        "case_stream": 4
+      },
+      "committed_offsets": {
+        "feature_stream": 4,
+        "case_stream": 4
+      },
+      "m3_offset": 4,
+      "topic_still_absent": true,
+      "v3_stored": false,
+      "measured_after_s": 62.6
+    },
+    "D6": {
+      "holds": true,
+      "waited_s": 2.3,
+      "within_s": 4.4,
+      "m3_copies": {
+        "feature_stream": 1,
+        "case_stream": 1
+      },
+      "committed_offsets": {
+        "feature_stream": 6,
+        "case_stream": 6
+      }
+    },
+    "D7": {
+      "holds": true,
+      "sentinels_found": {
+        "feature_stream": [],
+        "case_stream": []
+      }
+    }
+  },
+  "steps": {
+    "topics_before": {
+      "topics": [
+        "__consumer_offsets",
+        "payguard.authorization",
+        "payguard.authorization.dlq"
+      ],
+      "dlq_partitions": 1,
+      "dlq_retention_ms": "-1"
+    },
+    "phase_a_produced": {
+      "V1": {
+        "partition": 3,
+        "offset": 0
+      },
+      "M1": {
+        "partition": 3,
+        "offset": 1
+      },
+      "M2": {
+        "partition": 3,
+        "offset": 2
+      },
+      "V2": {
+        "partition": 3,
+        "offset": 3
+      }
+    },
+    "phase_a_committed": {
+      "offsets": {
+        "feature_stream": 4,
+        "case_stream": 4
+      },
+      "waited_s": 2.7
+    },
+    "phase_a_dlq": {
+      "exists": true,
+      "records": [
+        {
+          "partition": 0,
+          "offset": 0,
+          "key_hex": "646c71636865636b2d6b65792d53454e54494e454c2d4b39",
+          "value_hex": "7b6e6f74206a736f6e2053454e54494e454c2d4d31",
+          "headers": {
+            "dlq.original.topic": "payguard.authorization",
+            "dlq.original.partition": "3",
+            "dlq.original.offset": "1",
+            "dlq.error.class": "JSONDecodeError",
+            "dlq.consumer": "case_stream"
+          }
+        },
+        {
+          "partition": 0,
+          "offset": 1,
+          "key_hex": "646c71636865636b2d6b65792d53454e54494e454c2d4b39",
+          "value_hex": "7b6e6f74206a736f6e2053454e54494e454c2d4d31",
+          "headers": {
+            "dlq.original.topic": "payguard.authorization",
+            "dlq.original.partition": "3",
+            "dlq.original.offset": "1",
+            "dlq.error.class": "JSONDecodeError",
+            "dlq.consumer": "feature_stream"
+          }
+        },
+        {
+          "partition": 0,
+          "offset": 2,
+          "key_hex": "646c71636865636b2d6b65792d53454e54494e454c2d4b39",
+          "value_hex": "7b2272657175657374223a207b22617574684964223a2022646c712d6d32222c20226e6f7465223a202253454e54494e454c2d4d32227d2c202274696d657374616d70223a2022323032362d31322d32345430333a30323a30305a227d",
+          "headers": {
+            "dlq.original.topic": "payguard.authorization",
+            "dlq.original.partition": "3",
+            "dlq.original.offset": "2",
+            "dlq.error.class": "ValidationError",
+            "dlq.consumer": "feature_stream"
+          }
+        },
+        {
+          "partition": 0,
+          "offset": 3,
+          "key_hex": "646c71636865636b2d6b65792d53454e54494e454c2d4b39",
+          "value_hex": "7b2272657175657374223a207b22617574684964223a2022646c712d6d32222c20226e6f7465223a202253454e54494e454c2d4d32227d2c202274696d657374616d70223a2022323032362d31322d32345430333a30323a30305a227d",
+          "headers": {
+            "dlq.original.topic": "payguard.authorization",
+            "dlq.original.partition": "3",
+            "dlq.original.offset": "2",
+            "dlq.error.class": "KeyError",
+            "dlq.consumer": "case_stream"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "deleted": "payguard.authorization.dlq"
+    },
+    "delete_confirmed": {
+      "gone": true,
+      "waited_s": 1.5
+    },
+    "phase_b_produced": {
+      "M3": {
+        "partition": 3,
+        "offset": 4
+      },
+      "V3": {
+        "partition": 3,
+        "offset": 5
+      }
+    },
+    "phase_c_dlq_records": [
+      {
+        "partition": 0,
+        "offset": 0,
+        "key_hex": "646c71636865636b2d6b65792d53454e54494e454c2d4b39",
+        "value_hex": "3c3c616c736f206e6f74206a736f6e2053454e54494e454c2d4d33",
+        "headers": {
+          "dlq.original.topic": "payguard.authorization",
+          "dlq.original.partition": "3",
+          "dlq.original.offset": "4",
+          "dlq.error.class": "JSONDecodeError",
+          "dlq.consumer": "case_stream"
+        }
+      },
+      {
+        "partition": 0,
+        "offset": 1,
+        "key_hex": "646c71636865636b2d6b65792d53454e54494e454c2d4b39",
+        "value_hex": "3c3c616c736f206e6f74206a736f6e2053454e54494e454c2d4d33",
+        "headers": {
+          "dlq.original.topic": "payguard.authorization",
+          "dlq.original.partition": "3",
+          "dlq.original.offset": "4",
+          "dlq.error.class": "JSONDecodeError",
+          "dlq.consumer": "feature_stream"
+        }
+      }
+    ],
+    "metrics_after_recovery": {
+      "feature_stream": {
+        "payguard_dead_letter_records_total": 1.0,
+        "payguard_dead_letter_write_failures_total": 0.0
+      },
+      "case_stream": {
+        "payguard_dead_letter_records_total": 1.0,
+        "payguard_dead_letter_write_failures_total": 0.0
+      }
+    }
+  },
+  "verdict": "pass",
+  "consumer_log_dead_letter_lines": {
+    "feature_stream": [
+      "feature_stream: dead-lettered record to payguard.authorization.dlq topic=payguard.authorization partition=3 offset=1 error=JSONDecodeError",
+      "feature_stream: dead-lettered record to payguard.authorization.dlq topic=payguard.authorization partition=3 offset=2 error=ValidationError",
+      "feature_stream: HALT: dead-letter write to payguard.authorization.dlq failed (_MSG_TIMED_OUT) for topic=payguard.authorization partition=3 offset=4 error=JSONDecodeError; offset not committed",
+      "payguard_fraud.dead_letter.DeadLetterError: feature_stream: HALT: dead-letter write to payguard.authorization.dlq failed (_MSG_TIMED_OUT) for topic=payguard.authorization partition=3 offset=4 error=JSONDecodeError; offset not committed",
+      "feature_stream: HALT: dead-letter write to payguard.authorization.dlq failed (_MSG_TIMED_OUT) for topic=payguard.authorization partition=3 offset=4 error=JSONDecodeError; offset not committed",
+      "payguard_fraud.dead_letter.DeadLetterError: feature_stream: HALT: dead-letter write to payguard.authorization.dlq failed (_MSG_TIMED_OUT) for topic=payguard.authorization partition=3 offset=4 error=JSONDecodeError; offset not committed",
+      "feature_stream: HALT: dead-letter write to payguard.authorization.dlq failed (_MSG_TIMED_OUT) for topic=payguard.authorization partition=3 offset=4 error=JSONDecodeError; offset not committed",
+      "payguard_fraud.dead_letter.DeadLetterError: feature_stream: HALT: dead-letter write to payguard.authorization.dlq failed (_MSG_TIMED_OUT) for topic=payguard.authorization partition=3 offset=4 error=JSONDecodeError; offset not committed",
+      "feature_stream: HALT: dead-letter write to payguard.authorization.dlq failed (_MSG_TIMED_OUT) for topic=payguard.authorization partition=3 offset=4 error=JSONDecodeError; offset not committed",
+      "payguard_fraud.dead_letter.DeadLetterError: feature_stream: HALT: dead-letter write to payguard.authorization.dlq failed (_MSG_TIMED_OUT) for topic=payguard.authorization partition=3 offset=4 error=JSONDecodeError; offset not committed",
+      "feature_stream: dead-lettered record to payguard.authorization.dlq topic=payguard.authorization partition=3 offset=4 error=JSONDecodeError"
+    ],
+    "case_stream": [
+      "case_stream: dead-lettered record to payguard.authorization.dlq topic=payguard.authorization partition=3 offset=1 error=JSONDecodeError",
+      "case_stream: dead-lettered record to payguard.authorization.dlq topic=payguard.authorization partition=3 offset=2 error=KeyError",
+      "case_stream: HALT: dead-letter write to payguard.authorization.dlq failed (_MSG_TIMED_OUT) for topic=payguard.authorization partition=3 offset=4 error=JSONDecodeError; offset not committed",
+      "payguard_fraud.dead_letter.DeadLetterError: case_stream: HALT: dead-letter write to payguard.authorization.dlq failed (_MSG_TIMED_OUT) for topic=payguard.authorization partition=3 offset=4 error=JSONDecodeError; offset not committed",
+      "case_stream: HALT: dead-letter write to payguard.authorization.dlq failed (_MSG_TIMED_OUT) for topic=payguard.authorization partition=3 offset=4 error=JSONDecodeError; offset not committed",
+      "payguard_fraud.dead_letter.DeadLetterError: case_stream: HALT: dead-letter write to payguard.authorization.dlq failed (_MSG_TIMED_OUT) for topic=payguard.authorization partition=3 offset=4 error=JSONDecodeError; offset not committed",
+      "case_stream: HALT: dead-letter write to payguard.authorization.dlq failed (_MSG_TIMED_OUT) for topic=payguard.authorization partition=3 offset=4 error=JSONDecodeError; offset not committed",
+      "payguard_fraud.dead_letter.DeadLetterError: case_stream: HALT: dead-letter write to payguard.authorization.dlq failed (_MSG_TIMED_OUT) for topic=payguard.authorization partition=3 offset=4 error=JSONDecodeError; offset not committed",
+      "case_stream: HALT: dead-letter write to payguard.authorization.dlq failed (_MSG_TIMED_OUT) for topic=payguard.authorization partition=3 offset=4 error=JSONDecodeError; offset not committed",
+      "payguard_fraud.dead_letter.DeadLetterError: case_stream: HALT: dead-letter write to payguard.authorization.dlq failed (_MSG_TIMED_OUT) for topic=payguard.authorization partition=3 offset=4 error=JSONDecodeError; offset not committed",
+      "case_stream: dead-lettered record to payguard.authorization.dlq topic=payguard.authorization partition=3 offset=4 error=JSONDecodeError"
+    ]
+  },
+  "free_disk_gib_end": 68.43,
+  "finished_at": "2026-12-24T08:01:42+00:00"
+}
